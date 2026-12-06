@@ -68,6 +68,10 @@ class DocumentImporter(private val context: Context) {
         }
         if (categories.isEmpty()) warnings += "Não foi possível identificar categorias automaticamente. Revise os itens antes de importar."
         if (categories.values.flatten().any { it.needsReview }) warnings += "Há linhas com quantidade ou preço não reconhecidos. Confira os itens destacados na prévia."
+        val calculatedTotal = categories.values.flatten().sumOf { it.totalPrice ?: 0.0 }
+        if (documentTotal != null && calculatedTotal > 0.0 && kotlin.math.abs(documentTotal - calculatedTotal) > 0.01) {
+            warnings += "O total informado no documento (" + documentTotal + ") difere da soma calculada dos itens (" + calculatedTotal + "). O valor original foi preservado para conferência."
+        }
         return ImportedDocument(source, categories.map { ImportedCategory(it.key, it.value.sortedBy { item -> item.name.lowercase() }) }, documentTotal=documentTotal, warnings=warnings)
     }
 
