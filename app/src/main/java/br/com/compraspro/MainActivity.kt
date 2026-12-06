@@ -118,7 +118,7 @@ private fun ComprasProApp() {
                                         Text(event.name,Modifier.weight(1f),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
                                         Text(status,style=MaterialTheme.typography.labelSmall,color=if(status=="Concluída") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary)
                                     }
-                                    Text("☑ "+checkedCount.toString()+"/"+itemCount.toString(),style=MaterialTheme.typography.bodySmall)
+                                    Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) { Text("☑ "+checkedCount.toString()+"/"+itemCount.toString(),Modifier.weight(1f),style=MaterialTheme.typography.bodySmall); IconButton(onClick={current=event;dialog="deleteEvent"}) { Icon(Icons.Default.Delete,"Excluir evento") } }
                                     Text("Bebidas previstas: "+brl(event.projectedBeverages),style=MaterialTheme.typography.bodySmall)
                                     TextButton(onClick={current=event;financeType="BEBIDAS";amount="";dialog="finance"},contentPadding=PaddingValues(0.dp)) { Text("Bebidas final: "+brl(beverageFinal),style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Bold) }
                                     Text("Outras previstas: "+brl(event.projectedOther),style=MaterialTheme.typography.bodySmall)
@@ -128,7 +128,7 @@ private fun ComprasProApp() {
                                     Row {
                                         TextButton(onClick={current=event;name=event.name;dateStart=event.startDate;dateEnd=event.endDate;projectedBeverages=event.projectedBeverages.toString();projectedOther=event.projectedOther.toString();dialog="editEvent"}) { Text("Editar") }
                                         TextButton(onClick={current=event;name=event.name+" (cópia)";dateStart="";dateEnd="";dialog="duplicateEvent"}) { Text("Duplicar") }
-                                        TextButton(onClick={current=event;dialog="deleteEvent"}) { Text("Excluir") }
+                                        
                                     }
                                 }
                             }
