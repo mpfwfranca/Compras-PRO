@@ -67,9 +67,9 @@ private fun ComprasProApp() {
     var expanded by remember { mutableStateOf(setOf<Long>()) }
     val importer= remember { DocumentImporter(context) }
 
-    val chooseFile= rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if(uri!=null) scope.launch {
-            try { pending=importer.read(uri); dialog="preview" }
+    val chooseFile= rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        if(uris.isNotEmpty()) scope.launch {
+            try { pending=importer.readMany(uris); dialog="preview" }
             catch(e:Exception) { error=e.message ?: "Não foi possível ler o arquivo." }
         }
     }
