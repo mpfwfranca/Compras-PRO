@@ -25,6 +25,8 @@ import androidx.compose.ui.platform.LocalContext
 import br.com.compraspro.data.*
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
+import java.io.File
+import java.util.UUID
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -33,6 +35,8 @@ class MainActivity : ComponentActivity() {
         setContent { ComprasProApp() }
     }
 }
+
+private data class PendingSourceFile(val fileName: String, val mimeType: String, val relativePath: String)
 
 private fun brl(value: Double) = NumberFormat.getCurrencyInstance(Locale("pt","BR")).format(value)
 private fun parseMoney(value: String): Double? = value.trim().replace("R$","").replace(" ","").let {
@@ -69,6 +73,7 @@ private fun ComprasProApp() {
     var financeType by remember { mutableStateOf("OUTRAS") }
     var pending by remember { mutableStateOf<ImportedDocument?>(null) }
     var previewCategories by remember { mutableStateOf<List<ImportedCategory>>(emptyList()) }
+    var pendingSourceFiles by remember { mutableStateOf<List<PendingSourceFile>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf(setOf<Long>()) }
     var draggedCategoryId by remember { mutableStateOf<Long?>(null) }
@@ -77,7 +82,18 @@ private fun ComprasProApp() {
 
     val chooseFile= rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         if(uris.isNotEmpty()) scope.launch {
-            try { val doc=importer.readMany(uris); pending=doc; previewCategories=doc.categories; dialog="preview" }
+            try {
+                val doc=importer.readMany(uris)
+                val archiveDir=File(context.filesDir,"imported_sources").apply { mkdirs() }
+                pendingSourceFiles=uris.map { uri ->
+                    val displayName=context.contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use { cursor -> if(cursor.moveToFirst()) cursor.getString(0) else "documento" } ?: "documento"
+                    val safeName=displayName.replace(Regex("[^A-Za-z0-9._-]"),"_")
+                    val target=File(archiveDir,UUID.randomUUID().toString()+"_"+safeName)
+                    context.contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { output -> input.copyTo(output) } } ?: error("Não foi possível arquivar "+displayName)
+                    PendingSourceFile(displayName,context.contentResolver.getType(uri).orEmpty(),target.relativeTo(context.filesDir).path)
+                }
+                pending=doc; previewCategories=doc.categories; dialog="preview"
+            }
             catch(e:Exception) { error=e.message ?: "Não foi possível ler o arquivo." }
         }
     }
@@ -326,13 +342,15 @@ private fun ComprasProApp() {
                             val cid=dao.insertCategory(CategoryEntity(eventId=id,name=c.name,sortOrder=categoryIndex))
                             c.items.forEachIndexed { itemIndex, item -> dao.insertItem(ItemEntity(categoryId=cid,name=item.name,quantity=item.quantity,note=item.note,sourceInfo=item.sourceInfo,unitPrice=item.unitPrice,totalPrice=item.totalPrice,sortOrder=itemIndex)) }
                         }
+                        pendingSourceFiles.forEach { source -> dao.insertSourceFile(SourceFileEntity(eventId=id,fileName=source.fileName,mimeType=source.mimeType,relativePath=source.relativePath)) }
+                        pendingSourceFiles=emptyList()
                         current=dao.event(id)
                     }
                 }
             }
             dialog="";name="";amount="";quantity="";note="";sourceInfo="";unitPrice="";totalPrice="";pending=null
         }) { Text(if(dialog.startsWith("delete")) "Excluir" else "Salvar") }},
-        dismissButton={TextButton(onClick={dialog="";pending=null}) { Text("Cancelar") }}
+        dismissButton={TextButton(onClick={dialog="";pending=null;pendingSourceFiles=emptyList()}) { Text("Cancelar") }}
     )
     error?.let { msg -> AlertDialog(onDismissRequest={error=null},title={Text("Compras PRO")},text={Text(msg)},confirmButton={TextButton(onClick={error=null}){Text("OK")}}) }
 }
