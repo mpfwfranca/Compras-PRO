@@ -143,13 +143,15 @@ private fun ComprasProApp() {
                                 Column(Modifier.padding(8.dp)) {
                                     Row {
                                         Text(cat.name.uppercase()+"  "+products.count{it.checked}+"/"+products.size,Modifier.weight(1f),fontWeight=FontWeight.Bold)
+                                        IconButton(onClick={scope.launch { val list=dao.categories(eventId); val idx=list.indexOfFirst{it.id==cat.id}; if(idx>0) { val prev=list[idx-1]; dao.updateCategory(cat.copy(sortOrder=prev.sortOrder)); dao.updateCategory(prev.copy(sortOrder=cat.sortOrder)) } }}) { Icon(Icons.Default.ArrowUpward,"Mover categoria para cima") }
+                                        IconButton(onClick={scope.launch { val list=dao.categories(eventId); val idx=list.indexOfFirst{it.id==cat.id}; if(idx>=0 && idx<list.lastIndex) { val next=list[idx+1]; dao.updateCategory(cat.copy(sortOrder=next.sortOrder)); dao.updateCategory(next.copy(sortOrder=cat.sortOrder)) } }}) { Icon(Icons.Default.ArrowDownward,"Mover categoria para baixo") }
                                         IconButton(onClick={expanded=if(cat.id in expanded) expanded-cat.id else expanded+cat.id}) { Icon(if(cat.id in expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,"Expandir") }
                                         IconButton(onClick={categoryTarget=cat;dialog="newItem";name="";amount=""}) { Icon(Icons.Default.Add,"Adicionar item") }
                                         IconButton(onClick={categoryTarget=cat;dialog="categoryOptions"}) { Icon(Icons.Default.MoreVert,"Opções") }
                                     }
                                     if(cat.id in expanded || search.isNotBlank()) visibleProducts.forEach { item ->
                                         Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                                            IconButton(onClick={itemTarget=item;name=item.note;dialog="note"}) { Icon(Icons.Default.ChatBubbleOutline,"Observação",tint=if(item.note.isBlank()) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary) }
+                                            IconButton(onClick={itemTarget=item;name=item.note;dialog="note"}) { Icon(Icons.Default.ChatBubbleOutline,"Observação",tint=if(item.note.isBlank() && item.sourceInfo.isBlank()) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary) }
                                             Text(item.name,Modifier.weight(1f).clickable { itemTarget=item;name=item.name;quantity=item.quantity;note=item.note;sourceInfo=item.sourceInfo;unitPrice=item.unitPrice?.toString().orEmpty();totalPrice=item.totalPrice?.toString().orEmpty();dialog="editItem" },style=MaterialTheme.typography.bodySmall)
                                             Text(item.quantity,style=MaterialTheme.typography.bodySmall)
                                             IconButton(onClick={itemTarget=item;unitPrice=item.unitPrice?.toString().orEmpty();totalPrice=item.totalPrice?.toString().orEmpty();dialog="itemPrice"}) { Icon(Icons.Default.AttachMoney,"Preço") }
