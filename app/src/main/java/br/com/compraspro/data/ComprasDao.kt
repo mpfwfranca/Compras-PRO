@@ -33,6 +33,10 @@ interface ComprasDao {
     @Query("SELECT COUNT(*) FROM items WHERE categoryId=:categoryId") suspend fun itemCount(categoryId: Long): Int
     @Query("SELECT COUNT(*) FROM items WHERE categoryId=:categoryId AND checked=1") suspend fun checkedCount(categoryId: Long): Int
     @Query("SELECT COUNT(*) FROM items WHERE categoryId IN (SELECT id FROM categories WHERE eventId=:eventId)") suspend fun eventItemCount(eventId: Long): Int
+    @Query("SELECT COUNT(*) FROM items WHERE categoryId IN (SELECT id FROM categories WHERE eventId=:eventId)")
+    fun observeEventItemCount(eventId: Long): Flow<Int>
+    @Query("SELECT COUNT(*) FROM items WHERE checked=1 AND categoryId IN (SELECT id FROM categories WHERE eventId=:eventId)")
+    fun observeEventCheckedCount(eventId: Long): Flow<Int>
     @Query("SELECT COUNT(*) FROM items WHERE checked=1 AND categoryId IN (SELECT id FROM categories WHERE eventId=:eventId)") suspend fun eventCheckedCount(eventId: Long): Int
 
     @Query("SELECT * FROM financial_entries WHERE eventId=:eventId ORDER BY createdAt, id")
