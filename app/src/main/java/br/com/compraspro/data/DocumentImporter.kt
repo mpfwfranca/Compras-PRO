@@ -48,7 +48,7 @@ class DocumentImporter(private val context: Context) {
         lines.forEach { line ->
             val normalized = norm(line)
             if (normalized.startsWith("total") || normalized.contains("valor total")) {
-                documentTotal = Regex("""[0-9]{1,3}(?:\\.[0-9]{3})*,[0-9]{2}|[0-9]+,[0-9]{2}""")
+                documentTotal = Regex("""[0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}|[0-9]+,[0-9]{2}""")
                     .findAll(line).lastOrNull()?.value?.replace(".","")?.replace(",",".")?.toDoubleOrNull()
             }
             val category = known.firstOrNull { norm(it) == normalized || normalized.contains(norm(it)) && normalized.length < 65 }
