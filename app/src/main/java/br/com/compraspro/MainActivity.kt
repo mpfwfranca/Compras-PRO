@@ -75,8 +75,8 @@ private fun ComprasProApp() {
                 navigationIcon={ if(current!=null) IconButton(onClick={current=null}) { Icon(Icons.Default.ArrowBack,"Voltar") } },
                 actions={
                     if(current==null) {
-                        IconButton(onClick={exportBackup.launch("compras-pro-backup.json")}) { Icon(Icons.Default.Upload,"Exportar backup") }
-                        IconButton(onClick={restoreBackup.launch(arrayOf("application/json","text/*"))}) { Icon(Icons.Default.Download,"Restaurar backup") }
+                        IconButton(onClick={exportBackup.launch("compras-pro-backup.json")}) { Icon(Icons.Default.FileUpload,"Exportar backup") }
+                        IconButton(onClick={restoreBackup.launch(arrayOf("application/json","text/*"))}) { Icon(Icons.Default.FileDownload,"Restaurar backup") }
                     }
                 }
             )
