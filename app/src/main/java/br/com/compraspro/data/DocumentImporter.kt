@@ -52,6 +52,8 @@ class DocumentImporter(private val context: Context) {
                     .findAll(line).lastOrNull()?.value?.replace(".","")?.replace(",",".")?.toDoubleOrNull()
             }
             val category = known.firstOrNull { norm(it) == normalized || normalized.contains(norm(it)) && normalized.length < 65 }
+            val pharmacyWords = listOf("farmacia","medicamento","dipirona","paracetamol","curativo","gaze","esparadrapo","termometro","soro fisiologico","algodao","antisseptico","bandagem")
+            val pharmacyLine = pharmacyWords.any { normalized.contains(norm(it)) }
             if (category != null) {
                 current = category
                 categories.getOrPut(current) { mutableListOf() }
@@ -60,13 +62,15 @@ class DocumentImporter(private val context: Context) {
                 val quantity = Regex("""\b\d+(?:[,.]\d+)?\s*(?:un|und|kg|g|l|ml|pct|pct\.|cx|fd|sc|dz|bdj|pct|pac|lt)\b""", RegexOption.IGNORE_CASE).find(line)?.value.orEmpty()
                 val clean = line.replace(Regex("""R?\$?\s*[0-9.]+,[0-9]{2}"""), "").replace(Regex("""\s{2,}"""), " ").trim(' ', '-', '|', '•')
                 if (!normalized.startsWith("total") && clean.length >= 3 && clean.any { it.isLetter() }) {
-                    categories.getOrPut(current) { mutableListOf() }.add(
+                    val targetCategory = if (current == "Limpeza e Descartáveis" && pharmacyLine) "Farmácia" else current
+                    categories.getOrPut(targetCategory) { mutableListOf() }.add(
                         ImportedItem(clean, quantity, totalPrice=money.lastOrNull(), needsReview=money.isEmpty() || quantity.isBlank())
                     )
                 }
             }
         }
         if (categories.isEmpty()) warnings += "Não foi possível identificar categorias automaticamente. Revise os itens antes de importar."
+        if (current == "Itens para revisar") warnings += "O documento não apresentou títulos de categoria reconhecidos. Os itens foram agrupados para revisão."
         if (categories.values.flatten().any { it.needsReview }) warnings += "Há linhas com quantidade ou preço não reconhecidos. Confira os itens destacados na prévia."
         val calculatedTotal = categories.values.flatten().sumOf { it.totalPrice ?: 0.0 }
         if (documentTotal != null && calculatedTotal > 0.0 && kotlin.math.abs(documentTotal - calculatedTotal) > 0.01) {
