@@ -7,6 +7,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -143,7 +145,7 @@ private fun ComprasProApp() {
                         TextButton(onClick={financeType="BEBIDAS";amount="";dialog="finance"}) { Text("+ Bebidas") }
                         TextButton(onClick={financeType="OUTRAS";amount="";dialog="finance"}) { Text("+ Outras") }
                     }
-                    LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    LazyColumn(Modifier.heightIn(max=520.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         items(cats,key={it.id}) { cat ->
                             val products by dao.observeItems(cat.id).collectAsState(initial=emptyList())
                             val visibleProducts=products.filter { it.name.contains(search,true) }
