@@ -263,7 +263,7 @@ private fun ComprasProApp() {
             else->"Compras PRO"
         })},
         text={
-            Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Column(modifier=Modifier.fillMaxWidth().heightIn(max=440.dp).verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 when(dialog) {
                     "newEvent","editEvent","duplicateEvent" -> {
                         OutlinedTextField(name,{name=it},label={Text("Nome")})
@@ -315,8 +315,10 @@ private fun ComprasProApp() {
             }
         },
         confirmButton={TextButton(onClick={
+            val action = dialog
             scope.launch {
-                when(dialog) {
+                try {
+                when(action) {
                     "newEvent" -> if(name.isNotBlank()) dao.insertEvent(EventEntity(name=name,startDate=dateStart,endDate=dateEnd))
                     "duplicateEvent" -> current?.let { dao.duplicateEvent(it.id,name,dateStart,dateEnd) }
                     "editEvent" -> current?.let { val b=parseMoney(projectedBeverages) ?: 0.0; val o=parseMoney(projectedOther) ?: 0.0; val changed=it.copy(name=name,startDate=dateStart,endDate=dateEnd,projectedBeverages=b,projectedOther=o); dao.updateEvent(changed); current=changed }
@@ -344,11 +346,18 @@ private fun ComprasProApp() {
                         }
                         pendingSourceFiles.forEach { source -> dao.insertSourceFile(SourceFileEntity(eventId=id,fileName=source.fileName,mimeType=source.mimeType,relativePath=source.relativePath)) }
                         pendingSourceFiles=emptyList()
-                        current=dao.event(id)
+                        // Após salvar a importação, voltar à tela inicial para mostrar o card.
+                        current=null
+                        expanded=emptySet()
+                        search=""
                     }
                 }
+                dialog=""
+                name="";amount="";quantity="";note="";sourceInfo="";unitPrice="";totalPrice="";pending=null
+                } catch (e: Exception) {
+                    error = "Não foi possível salvar. Detalhe: " + (e.message ?: e.javaClass.simpleName)
+                }
             }
-            dialog="";name="";amount="";quantity="";note="";sourceInfo="";unitPrice="";totalPrice="";pending=null
         }) { Text(if(dialog.startsWith("delete")) "Excluir" else "Salvar") }},
         dismissButton={TextButton(onClick={dialog="";pending=null;pendingSourceFiles=emptyList()}) { Text("Cancelar") }}
     )
