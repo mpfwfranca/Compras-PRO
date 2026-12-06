@@ -49,6 +49,14 @@ private fun ComprasProApp() {
     var amount by remember { mutableStateOf("") }
     var categoryTarget by remember { mutableStateOf<CategoryEntity?>(null) }
     var itemTarget by remember { mutableStateOf<ItemEntity?>(null) }
+    var search by remember { mutableStateOf("") }
+    var quantity by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var sourceInfo by remember { mutableStateOf("") }
+    var unitPrice by remember { mutableStateOf("") }
+    var totalPrice by remember { mutableStateOf("") }
+    var entryTarget by remember { mutableStateOf<FinancialEntryEntity?>(null) }
+    var entryTypeEdit by remember { mutableStateOf("OUTRAS") }
     var financeType by remember { mutableStateOf("OUTRAS") }
     var pending by remember { mutableStateOf<ImportedDocument?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -119,6 +127,7 @@ private fun ComprasProApp() {
                 val eventId=current!!.id
                 val cats by dao.observeCategories(eventId).collectAsState(initial=emptyList())
                 Column(Modifier.fillMaxSize().padding(padding).padding(12.dp)) {
+                    OutlinedTextField(search,{search=it},Modifier.fillMaxWidth(),singleLine=true,label={Text("Buscar produto")},leadingIcon={Icon(Icons.Default.Search,null)})
                     Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                         TextButton(onClick={dialog="newCategory";name=""}) { Text("+ Categoria") }
                         TextButton(onClick={financeType="BEBIDAS";amount="";dialog="finance"}) { Text("+ Bebidas") }
@@ -127,6 +136,7 @@ private fun ComprasProApp() {
                     LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         items(cats,key={it.id}) { cat ->
                             val products by dao.observeItems(cat.id).collectAsState(initial=emptyList())
+                            val visibleProducts=products.filter { it.name.contains(search,true) }
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(8.dp)) {
                                     Row {
@@ -135,10 +145,10 @@ private fun ComprasProApp() {
                                         IconButton(onClick={categoryTarget=cat;dialog="newItem";name="";amount=""}) { Icon(Icons.Default.Add,"Adicionar item") }
                                         IconButton(onClick={categoryTarget=cat;dialog="categoryOptions"}) { Icon(Icons.Default.MoreVert,"Opções") }
                                     }
-                                    if(cat.id in expanded) products.forEach { item ->
+                                    if(cat.id in expanded || search.isNotBlank()) visibleProducts.forEach { item ->
                                         Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
                                             IconButton(onClick={itemTarget=item;name=item.note;dialog="note"}) { Icon(Icons.Default.ChatBubbleOutline,"Observação",tint=if(item.note.isBlank()) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary) }
-                                            Text(item.name,Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+                                            Text(item.name,Modifier.weight(1f).clickable { itemTarget=item;name=item.name;quantity=item.quantity;note=item.note;sourceInfo=item.sourceInfo;unitPrice=item.unitPrice?.toString().orEmpty();totalPrice=item.totalPrice?.toString().orEmpty();dialog="editItem" },style=MaterialTheme.typography.bodySmall)
                                             Text(item.quantity,style=MaterialTheme.typography.bodySmall)
                                             Checkbox(item.checked,{scope.launch { dao.updateItem(item.copy(checked=it)) }})
                                             IconButton(onClick={itemTarget=item;dialog="deleteItem"}) { Icon(Icons.Default.Delete,"Excluir") }
@@ -157,7 +167,7 @@ private fun ComprasProApp() {
         onDismissRequest={dialog=""},
         title={Text(when(dialog) {
             "newEvent"->"Novo evento";"editEvent"->"Editar evento";"deleteEvent"->"Excluir evento?"
-            "newCategory"->"Nova categoria";"newItem"->"Novo item";"note"->"Observação"
+            "newCategory"->"Nova categoria";"newItem"->"Novo item";"editItem"->"Editar item";"note"->"Observação";"financeHistory"->"Histórico financeiro";"editEntry"->"Corrigir lançamento"
             "finance"->"Lançamento financeiro";"preview"->"Prévia da importação";"categoryOptions"->"Categoria"
             "renameCategory"->"Renomear categoria";"deleteCategory"->"Excluir categoria?";"deleteItem"->"Excluir item?"
             else->"Compras PRO"
@@ -171,12 +181,23 @@ private fun ComprasProApp() {
                         OutlinedTextField(dateEnd,{dateEnd=it},label={Text("Data final dd/mm/aaaa")})
                     }
                     "newCategory","renameCategory" -> OutlinedTextField(name,{name=it},label={Text("Categoria")})
-                    "newItem" -> {
+                    "newItem","editItem" -> {
                         OutlinedTextField(name,{name=it},label={Text("Produto")})
-                        OutlinedTextField(amount,{amount=it},label={Text("Quantidade e unidade")})
+                        OutlinedTextField(quantity,{quantity=it},label={Text("Quantidade e unidade")})
+                        OutlinedTextField(note,{note=it},label={Text("Observação")})
+                        OutlinedTextField(sourceInfo,{sourceInfo=it},label={Text("Informação da fonte")})
+                        OutlinedTextField(unitPrice,{unitPrice=it},label={Text("Preço unitário (R$)")})
+                        OutlinedTextField(totalPrice,{totalPrice=it},label={Text("Preço total (R$)")})
                     }
                     "note" -> OutlinedTextField(name,{name=it},label={Text("Observação")})
-                    "finance" -> OutlinedTextField(amount,{amount=it},label={Text("Valor em R$")})
+                    "finance" -> {
+                        OutlinedTextField(amount,{amount=it},label={Text("Valor em R$")})
+                        TextButton(onClick={dialog="financeHistory"}) { Text("Histórico") }
+                        val entries by dao.observeEntries(current!!.id).collectAsState(initial=emptyList())
+                        entries.filter { it.type==financeType }.forEach { entry -> Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) { Text("R$ "+entry.amount,Modifier.weight(1f)); IconButton(onClick={entryTarget=entry;entryTypeEdit=entry.type;amount=entry.amount.toString();dialog="editEntry"}) { Icon(Icons.Default.Edit,"Editar") }; IconButton(onClick={scope.launch { dao.deleteEntry(entry.id) }}) { Icon(Icons.Default.Delete,"Excluir") } } }
+                    }
+                    "financeHistory" -> { val entries by dao.observeEntries(current!!.id).collectAsState(initial=emptyList()); entries.filter { it.type==financeType }.forEach { entry -> Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) { Text("R$ "+entry.amount,Modifier.weight(1f)); IconButton(onClick={entryTarget=entry;entryTypeEdit=entry.type;amount=entry.amount.toString();dialog="editEntry"}) { Icon(Icons.Default.Edit,"Editar") }; IconButton(onClick={scope.launch { dao.deleteEntry(entry.id) }}) { Icon(Icons.Default.Delete,"Excluir") } } } }
+                    "editEntry" -> { OutlinedTextField(amount,{amount=it},label={Text("Valor corrigido")}); Row { TextButton(onClick={entryTypeEdit="BEBIDAS"}) { Text("Bebidas") }; TextButton(onClick={entryTypeEdit="OUTRAS"}) { Text("Outras") } } }
                     "deleteEvent" -> Text("O evento e todos os seus dados serão excluídos.")
                     "deleteCategory" -> Text("Todos os itens desta categoria serão excluídos.")
                     "deleteItem" -> Text("Este item será excluído.")
@@ -203,7 +224,9 @@ private fun ComprasProApp() {
                     "newCategory" -> if(name.isNotBlank()) dao.insertCategory(CategoryEntity(eventId=current!!.id,name=name))
                     "renameCategory" -> categoryTarget?.let { dao.updateCategory(it.copy(name=name)) }
                     "deleteCategory" -> categoryTarget?.let { dao.deleteCategory(it.id) }
-                    "newItem" -> if(name.isNotBlank()) categoryTarget?.let { dao.insertItem(ItemEntity(categoryId=it.id,name=name,quantity=amount)) }
+                    "newItem" -> if(name.isNotBlank()) categoryTarget?.let { dao.insertItem(ItemEntity(categoryId=it.id,name=name,quantity=quantity,note=note,sourceInfo=sourceInfo,unitPrice=unitPrice.replace(",",".").toDoubleOrNull(),totalPrice=totalPrice.replace(",",".").toDoubleOrNull(),sortOrder=dao.items(it.id).size)) }
+                    "editItem" -> itemTarget?.let { dao.updateItem(it.copy(name=name,quantity=quantity,note=note,sourceInfo=sourceInfo,unitPrice=unitPrice.replace(",",".").toDoubleOrNull(),totalPrice=totalPrice.replace(",",".").toDoubleOrNull())) }
+                    "editEntry" -> entryTarget?.let { dao.updateEntry(it.copy(amount=amount.replace(",",".").toDoubleOrNull() ?: it.amount,type=entryTypeEdit)) }
                     "note" -> itemTarget?.let { dao.updateItem(it.copy(note=name)) }
                     "deleteItem" -> itemTarget?.let { dao.deleteItem(it.id) }
                     "finance" -> amount.replace(",",".").toDoubleOrNull()?.let { dao.insertEntry(FinancialEntryEntity(eventId=current!!.id,type=financeType,amount=it)) }
@@ -221,7 +244,7 @@ private fun ComprasProApp() {
                     }
                 }
             }
-            dialog="";name="";amount="";pending=null
+            dialog="";name="";amount="";quantity="";note="";sourceInfo="";unitPrice="";totalPrice="";pending=null
         }) { Text(if(dialog.startsWith("delete")) "Excluir" else "Salvar") }},
         dismissButton={TextButton(onClick={dialog="";pending=null}) { Text("Cancelar") }}
     )
