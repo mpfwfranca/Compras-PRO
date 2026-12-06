@@ -260,8 +260,8 @@ private fun ComprasProApp() {
                         val beverageProjection=previewCategories.filter { it.name.contains("bebida",true) }.flatMap { it.items }.sumOf { it.totalPrice ?: 0.0 }
                         val otherProjection=previewCategories.filterNot { it.name.contains("bebida",true) }.flatMap { it.items }.sumOf { it.totalPrice ?: 0.0 }
                         val id=dao.insertEvent(EventEntity(name=doc.sourceName.substringBeforeLast('.').ifBlank{"Nova lista"},projectedBeverages=beverageProjection,projectedOther=otherProjection,
-                            reportedBeverages=if (previewCategories.any { it.name.contains("bebida",true) }) doc.documentTotal else null,
-                            reportedOther=if (previewCategories.none { it.name.contains("bebida",true) }) doc.documentTotal else null))
+                            reportedBeverages=doc.reportedBeverages ?: if (previewCategories.any { it.name.contains("bebida",true) }) doc.documentTotal else null,
+                            reportedOther=doc.reportedOther ?: if (previewCategories.none { it.name.contains("bebida",true) }) doc.documentTotal else null))
                         previewCategories.forEachIndexed { categoryIndex, c ->
                             val cid=dao.insertCategory(CategoryEntity(eventId=id,name=c.name,sortOrder=categoryIndex))
                             c.items.forEachIndexed { itemIndex, item -> dao.insertItem(ItemEntity(categoryId=cid,name=item.name,quantity=item.quantity,note=item.note,sourceInfo=item.sourceInfo,unitPrice=item.unitPrice,totalPrice=item.totalPrice,sortOrder=itemIndex)) }
