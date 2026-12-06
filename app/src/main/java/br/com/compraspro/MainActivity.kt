@@ -90,10 +90,21 @@ private fun ComprasProApp() {
                     Spacer(Modifier.height(12.dp))
                     LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp)) {
                         items(events,key={it.id}) { event ->
+                            val beverageFinal by dao.observeTotal(event.id,"BEBIDAS").collectAsState(initial=0.0)
+                            val otherFinal by dao.observeTotal(event.id,"OUTRAS").collectAsState(initial=0.0)
+                            val itemCount by dao.observeEventItemCount(event.id).collectAsState(initial=0)
+                            val checkedCount by dao.observeEventCheckedCount(event.id).collectAsState(initial=0)
+                            val finishedByDate = event.endDate.split("/").let { parts -> parts.size==3 && runCatching { java.time.LocalDate.of(parts[2].toInt(),parts[1].toInt(),parts[0].toInt()).isBefore(java.time.LocalDate.now()) }.getOrDefault(false) }
+                            val status = if ((itemCount > 0 && checkedCount == itemCount) || finishedByDate) "Concluída" else "Em andamento"
                             Card(Modifier.fillMaxWidth().clickable { current=event }) {
                                 Column(Modifier.padding(14.dp)) {
-                                    Text(event.name,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
-                                    Text("Previsto em bebidas: "+brl(event.projectedBeverages)+" | outras: "+brl(event.projectedOther))
+                                    Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                                        Text(event.name,Modifier.weight(1f),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
+                                        Text(status,style=MaterialTheme.typography.labelSmall,color=if(status=="Concluída") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary)
+                                    }
+                                    Text(checkedCount.toString()+"/"+itemCount.toString()+" itens conferidos",style=MaterialTheme.typography.bodySmall)
+                                    Text("Bebidas: previsto "+brl(event.projectedBeverages)+" | final "+brl(beverageFinal),style=MaterialTheme.typography.bodySmall)
+                                    Text("Outras: previsto "+brl(event.projectedOther)+" | final "+brl(otherFinal),style=MaterialTheme.typography.bodySmall)
                                     Row {
                                         TextButton(onClick={current=event;name=event.name;dateStart=event.startDate;dateEnd=event.endDate;dialog="editEvent"}) { Text("Editar") }
                                         TextButton(onClick={scope.launch { dao.duplicateEvent(event.id,event.name+" (cópia)","","") }}) { Text("Duplicar") }
