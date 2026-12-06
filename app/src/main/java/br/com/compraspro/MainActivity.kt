@@ -118,6 +118,8 @@ private fun ComprasProApp() {
                                     Text("Bebidas previstas: "+brl(event.projectedBeverages),style=MaterialTheme.typography.bodySmall)
                                     TextButton(onClick={current=event;financeType="BEBIDAS";amount="";dialog="finance"},contentPadding=PaddingValues(0.dp)) { Text("Bebidas final: "+brl(beverageFinal),style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Bold) }
                                     Text("Outras previstas: "+brl(event.projectedOther),style=MaterialTheme.typography.bodySmall)
+                                    if(event.reportedBeverages!=null) Text("Total informado (bebidas): "+brl(event.reportedBeverages),style=MaterialTheme.typography.labelSmall)
+                                    if(event.reportedOther!=null) Text("Total informado (outras): "+brl(event.reportedOther),style=MaterialTheme.typography.labelSmall)
                                     TextButton(onClick={current=event;financeType="OUTRAS";amount="";dialog="finance"},contentPadding=PaddingValues(0.dp)) { Text("Outras final: "+brl(otherFinal),style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Bold) }
                                     Row {
                                         TextButton(onClick={current=event;name=event.name;dateStart=event.startDate;dateEnd=event.endDate;projectedBeverages=event.projectedBeverages.toString();projectedOther=event.projectedOther.toString();dialog="editEvent"}) { Text("Editar") }
@@ -222,7 +224,10 @@ private fun ComprasProApp() {
                     "preview" -> {
                         Text(pending?.sourceName.orEmpty(),fontWeight=FontWeight.Bold)
                         pending?.warnings?.forEach { Text("Atenção: "+it,color=MaterialTheme.colorScheme.error) }
-                        pending?.categories?.forEach { c -> Text(c.name+" ("+c.items.size+" itens)",fontWeight=FontWeight.Bold) }
+                        pending?.categories?.forEach { c ->
+                            Text(c.name+" ("+c.items.size+" itens)",fontWeight=FontWeight.Bold)
+                            c.items.take(8).forEach { item -> Text((if(item.needsReview) "⚠ " else "")+item.name+"  "+item.quantity, color=if(item.needsReview) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.bodySmall) }
+                        }
                         Text("A importação é uma prévia automática; confira os dados após salvar.")
                     }
                 }
