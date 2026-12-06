@@ -31,6 +31,9 @@ class MainActivity : ComponentActivity() {
 }
 
 private fun brl(value: Double) = NumberFormat.getCurrencyInstance(Locale("pt","BR")).format(value)
+private fun parseMoney(value: String): Double? = value.trim().replace("R$","").replace(" ","").let {
+    if (it.contains(",")) it.replace(".","").replace(",",".").toDoubleOrNull() else it.toDoubleOrNull()
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -237,14 +240,14 @@ private fun ComprasProApp() {
                 when(dialog) {
                     "newEvent" -> if(name.isNotBlank()) dao.insertEvent(EventEntity(name=name,startDate=dateStart,endDate=dateEnd))
                     "duplicateEvent" -> current?.let { dao.duplicateEvent(it.id,name,dateStart,dateEnd) }
-                    "editEvent" -> current?.let { val b=projectedBeverages.replace(",",".").toDoubleOrNull() ?: 0.0; val o=projectedOther.replace(",",".").toDoubleOrNull() ?: 0.0; val changed=it.copy(name=name,startDate=dateStart,endDate=dateEnd,projectedBeverages=b,projectedOther=o); dao.updateEvent(changed); current=changed }
+                    "editEvent" -> current?.let { val b=parseMoney(projectedBeverages) ?: 0.0; val o=parseMoney(projectedOther) ?: 0.0; val changed=it.copy(name=name,startDate=dateStart,endDate=dateEnd,projectedBeverages=b,projectedOther=o); dao.updateEvent(changed); current=changed }
                     "deleteEvent" -> current?.let { dao.deleteEvent(it.id);current=null }
                     "newCategory" -> if(name.isNotBlank()) dao.insertCategory(CategoryEntity(eventId=current!!.id,name=name))
                     "renameCategory" -> categoryTarget?.let { dao.updateCategory(it.copy(name=name)) }
                     "deleteCategory" -> categoryTarget?.let { dao.deleteCategory(it.id) }
-                    "newItem" -> if(name.isNotBlank()) categoryTarget?.let { dao.insertItem(ItemEntity(categoryId=it.id,name=name,quantity=quantity,note=note,sourceInfo=sourceInfo,unitPrice=unitPrice.replace(",",".").toDoubleOrNull(),totalPrice=totalPrice.replace(",",".").toDoubleOrNull(),sortOrder=dao.items(it.id).size)) }
+                    "newItem" -> if(name.isNotBlank()) categoryTarget?.let { dao.insertItem(ItemEntity(categoryId=it.id,name=name,quantity=quantity,note=note,sourceInfo=sourceInfo,unitPrice=parseMoney(unitPrice),totalPrice=parseMoney(totalPrice),sortOrder=dao.items(it.id).size)) }
                     "editItem" -> itemTarget?.let { dao.updateItem(it.copy(name=name,quantity=quantity,note=note,sourceInfo=sourceInfo,unitPrice=unitPrice.replace(",",".").toDoubleOrNull(),totalPrice=totalPrice.replace(",",".").toDoubleOrNull())) }
-                    "editEntry" -> entryTarget?.let { dao.updateEntry(it.copy(amount=amount.replace(",",".").toDoubleOrNull() ?: it.amount,type=entryTypeEdit)) }
+                    "editEntry" -> entryTarget?.let { dao.updateEntry(it.copy(amount=parseMoney(amount) ?: it.amount,type=entryTypeEdit)) }
                     "note" -> itemTarget?.let { dao.updateItem(it.copy(note=name)) }
                     "itemInfo" -> itemTarget?.let { dao.updateItem(it.copy(note=note,sourceInfo=sourceInfo)) }
                     "itemPrice" -> itemTarget?.let { dao.updateItem(it.copy(unitPrice=unitPrice.replace(",",".").toDoubleOrNull(),totalPrice=totalPrice.replace(",",".").toDoubleOrNull())) }
