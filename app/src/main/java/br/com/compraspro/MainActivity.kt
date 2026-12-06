@@ -347,7 +347,7 @@ private fun ComprasProApp() {
                             }
                         }
                         doc.reportedBeverages?.let { dao.updateEvent(targetEvent.copy(reportedBeverages=it)) }
-                        doc.reportedOther?.let { fresh=dao.event(targetEvent.id); if(fresh!=null) dao.updateEvent(fresh.copy(reportedOther=it)) }
+                        doc.reportedOther?.let { reported -> val fresh=dao.event(targetEvent.id); if(fresh!=null) dao.updateEvent(fresh.copy(reportedOther=reported)) }
                         current=dao.event(targetEvent.id)
                         expanded=emptySet(); search=""
                     }
