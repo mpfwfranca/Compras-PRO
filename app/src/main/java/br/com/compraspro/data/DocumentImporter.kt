@@ -5,6 +5,8 @@ import android.net.Uri
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.tom_roush.pdfbox.text.PDFTextStripperByArea
+import java.awt.Rectangle
 import com.tom_roush.pdfbox.rendering.PDFRenderer
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -44,6 +46,27 @@ class DocumentImporter(private val context: Context) {
         val input = context.contentResolver.openInputStream(uri) ?: error("Não foi possível abrir o PDF.")
         input.use { stream ->
             PDDocument.load(stream).use { doc ->
+                // O PDF de compras possui duas colunas na terceira página:
+                // limpeza à esquerda e farmácia à direita. Extrair por região evita
+                // misturar os produtos das duas listas, como ocorre na leitura linear.
+                if (doc.numberOfPages >= 3) {
+                    val firstPages = PDFTextStripper().apply {
+                        startPage = 1
+                        endPage = doc.numberOfPages - 1
+                    }.getText(doc)
+                    val page = doc.getPage(2)
+                    val columns = PDFTextStripperByArea().apply {
+                        addRegion("limpeza", Rectangle(50, 45, 270, 230))
+                        addRegion("farmacia", Rectangle(320, 45, 450, 230))
+                        extractRegions(page)
+                    }
+                    val cleaning = columns.getTextForRegion("limpeza")
+                    val pharmacy = columns.getTextForRegion("farmacia")
+                    if (cleaning.isNotBlank() || pharmacy.isNotBlank()) {
+                        return firstPages + "\nLIMPEZA E DESCARTÁVEIS\n" + cleaning +
+                            "\nFARMÁCIA\n" + pharmacy
+                    }
+                }
                 val extracted = PDFTextStripper().getText(doc)
                 if (extracted.isNotBlank()) return extracted
                 val renderer = PDFRenderer(doc)
