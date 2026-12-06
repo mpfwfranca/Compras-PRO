@@ -49,8 +49,6 @@ private fun ComprasProApp() {
     var amount by remember { mutableStateOf("") }
     var projectedBeverages by remember { mutableStateOf("") }
     var projectedOther by remember { mutableStateOf("") }
-    var projectedBeverages by remember { mutableStateOf("") }
-    var projectedOther by remember { mutableStateOf("") }
     var categoryTarget by remember { mutableStateOf<CategoryEntity?>(null) }
     var itemTarget by remember { mutableStateOf<ItemEntity?>(null) }
     var search by remember { mutableStateOf("") }
@@ -152,7 +150,7 @@ private fun ComprasProApp() {
                                         IconButton(onClick={scope.launch { val list=dao.categories(eventId); val idx=list.indexOfFirst{it.id==cat.id}; if(idx>0) { val prev=list[idx-1]; dao.updateCategory(cat.copy(sortOrder=prev.sortOrder)); dao.updateCategory(prev.copy(sortOrder=cat.sortOrder)) } }}) { Icon(Icons.Default.ArrowUpward,"Mover categoria para cima") }
                                         IconButton(onClick={scope.launch { val list=dao.categories(eventId); val idx=list.indexOfFirst{it.id==cat.id}; if(idx>=0 && idx<list.lastIndex) { val next=list[idx+1]; dao.updateCategory(cat.copy(sortOrder=next.sortOrder)); dao.updateCategory(next.copy(sortOrder=cat.sortOrder)) } }}) { Icon(Icons.Default.ArrowDownward,"Mover categoria para baixo") }
                                         IconButton(onClick={expanded=if(cat.id in expanded) expanded-cat.id else expanded+cat.id}) { Icon(if(cat.id in expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,"Expandir") }
-                                        IconButton(onClick={categoryTarget=cat;dialog="newItem";name="";amount=""}) { Icon(Icons.Default.Add,"Adicionar item") }
+                                        IconButton(onClick={categoryTarget=cat;dialog="newItem";name="";quantity="";note="";sourceInfo="";unitPrice="";totalPrice=""}) { Icon(Icons.Default.Add,"Adicionar item") }
                                         IconButton(onClick={categoryTarget=cat;dialog="categoryOptions"}) { Icon(Icons.Default.MoreVert,"Opções") }
                                     }
                                     if(cat.id in expanded || search.isNotBlank()) visibleProducts.forEachIndexed { itemIndex, item ->
@@ -256,8 +254,8 @@ private fun ComprasProApp() {
                         val id=dao.insertEvent(EventEntity(name=doc.sourceName.substringBeforeLast('.').ifBlank{"Nova lista"},projectedBeverages=beverageProjection,projectedOther=otherProjection,
                             reportedBeverages=if (doc.categories.any { it.name.contains("bebida",true) }) doc.documentTotal else null,
                             reportedOther=if (doc.categories.none { it.name.contains("bebida",true) }) doc.documentTotal else null))
-                        doc.categories.forEach { c ->
-                            val cid=dao.insertCategory(CategoryEntity(eventId=id,name=c.name))
+                        doc.categories.forEachIndexed { categoryIndex, c ->
+                            val cid=dao.insertCategory(CategoryEntity(eventId=id,name=c.name,sortOrder=categoryIndex))
                             c.items.forEachIndexed { itemIndex, item -> dao.insertItem(ItemEntity(categoryId=cid,name=item.name,quantity=item.quantity,note=item.note,sourceInfo=item.sourceInfo,unitPrice=item.unitPrice,totalPrice=item.totalPrice,sortOrder=itemIndex)) }
                         }
                         current=dao.event(id)
