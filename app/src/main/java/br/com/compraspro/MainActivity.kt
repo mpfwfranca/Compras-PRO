@@ -115,8 +115,10 @@ private fun ComprasProApp() {
                                         Text(status,style=MaterialTheme.typography.labelSmall,color=if(status=="Concluída") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary)
                                     }
                                     Text("☑ "+checkedCount.toString()+"/"+itemCount.toString(),style=MaterialTheme.typography.bodySmall)
-                                    Text("Bebidas: previsto "+brl(event.projectedBeverages)+" | final "+brl(beverageFinal),style=MaterialTheme.typography.bodySmall)
-                                    Text("Outras: previsto "+brl(event.projectedOther)+" | final "+brl(otherFinal),style=MaterialTheme.typography.bodySmall)
+                                    Text("Bebidas previstas: "+brl(event.projectedBeverages),style=MaterialTheme.typography.bodySmall)
+                                    TextButton(onClick={current=event;financeType="BEBIDAS";amount="";dialog="finance"},contentPadding=PaddingValues(0.dp)) { Text("Bebidas final: "+brl(beverageFinal),style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Bold) }
+                                    Text("Outras previstas: "+brl(event.projectedOther),style=MaterialTheme.typography.bodySmall)
+                                    TextButton(onClick={current=event;financeType="OUTRAS";amount="";dialog="finance"},contentPadding=PaddingValues(0.dp)) { Text("Outras final: "+brl(otherFinal),style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Bold) }
                                     Row {
                                         TextButton(onClick={current=event;name=event.name;dateStart=event.startDate;dateEnd=event.endDate;projectedBeverages=event.projectedBeverages.toString();projectedOther=event.projectedOther.toString();dialog="editEvent"}) { Text("Editar") }
                                         TextButton(onClick={current=event;name=event.name+" (cópia)";dateStart="";dateEnd="";dialog="duplicateEvent"}) { Text("Duplicar") }
