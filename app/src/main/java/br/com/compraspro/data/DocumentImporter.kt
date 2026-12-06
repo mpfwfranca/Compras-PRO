@@ -77,6 +77,12 @@ class DocumentImporter(private val context: Context) {
                 documentTotal = Regex("""[0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}|[0-9]+,[0-9]{2}""")
                     .findAll(line).lastOrNull()?.value?.replace(".","")?.replace(",",".")?.toDoubleOrNull()
             }
+            val observationMatch = Regex("""(?i)\\bOBS\\.?\\s*[:\\-]\\s*(.+)$""").find(line)
+            if (normalized.startsWith("obs") && categories[current]?.isNotEmpty() == true) {
+                val list = categories[current]!!
+                val last = list.last()
+                list[list.lastIndex] = last.copy(note=observationMatch?.groupValues?.get(1) ?: line.substringAfter(":").trim())
+            }
             val category = known.firstOrNull { norm(it) == normalized || normalized.contains(norm(it)) && normalized.length < 65 }
             val pharmacyWords = listOf("farmacia","medicamento","dipirona","paracetamol","curativo","gaze","esparadrapo","termometro","soro fisiologico","algodao","antisseptico","bandagem")
             val pharmacyLine = pharmacyWords.any { normalized.contains(norm(it)) }
@@ -90,7 +96,7 @@ class DocumentImporter(private val context: Context) {
                 if (!normalized.startsWith("total") && clean.length >= 3 && clean.any { it.isLetter() }) {
                     val targetCategory = if (current == "Limpeza e Descartáveis" && pharmacyLine) "Farmácia" else current
                     categories.getOrPut(targetCategory) { mutableListOf() }.add(
-                        ImportedItem(clean, quantity, unitPrice=if(money.size>1) money.first() else null, totalPrice=money.lastOrNull(), needsReview=money.isEmpty() || quantity.isBlank())
+                        ImportedItem(clean, quantity, note=observationMatch?.groupValues?.get(1).orEmpty(), unitPrice=if(money.size>1) money.first() else null, totalPrice=money.lastOrNull(), needsReview=money.isEmpty() || quantity.isBlank())
                     )
                 }
             }
