@@ -65,7 +65,7 @@ abstract class ComprasDatabase : RoomDatabase() {
         fun get(context: android.content.Context): ComprasDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(context.applicationContext, ComprasDatabase::class.java, "compras-pro.db")
-                    .fallbackToDestructiveMigration().build().also { INSTANCE = it }
+                    .build().also { INSTANCE = it }
             }
     }
 }
