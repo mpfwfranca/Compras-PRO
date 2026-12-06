@@ -25,8 +25,8 @@ import androidx.compose.ui.platform.LocalContext
 import br.com.compraspro.data.*
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
-import java.io.File
-import java.util.UUID
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -36,7 +36,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class PendingSourceFile(val fileName: String, val mimeType: String, val relativePath: String)
+private fun formatDateInput(value: String): String {
+    val digits = value.filter { it.isDigit() }.take(8)
+    return when {
+        digits.length <= 2 -> digits
+        digits.length <= 4 -> digits.substring(0,2)+"/"+digits.substring(2)
+        else -> digits.substring(0,2)+"/"+digits.substring(2,4)+"/"+digits.substring(4)
+    }
+}
 
 private fun brl(value: Double) = NumberFormat.getCurrencyInstance(Locale("pt","BR")).format(value)
 private fun parseMoney(value: String): Double? = value.trim().replace("R$","").replace(" ","").let {
@@ -73,7 +80,7 @@ private fun ComprasProApp() {
     var financeType by remember { mutableStateOf("OUTRAS") }
     var pending by remember { mutableStateOf<ImportedDocument?>(null) }
     var previewCategories by remember { mutableStateOf<List<ImportedCategory>>(emptyList()) }
-    var pendingSourceFiles by remember { mutableStateOf<List<PendingSourceFile>>(emptyList()) }
+    LaunchedEffect(Unit) { File(context.filesDir, "imported_sources").deleteRecursively() }
     var error by remember { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf(setOf<Long>()) }
     var draggedCategoryId by remember { mutableStateOf<Long?>(null) }
@@ -84,14 +91,6 @@ private fun ComprasProApp() {
         if(uris.isNotEmpty()) scope.launch {
             try {
                 val doc=importer.readMany(uris)
-                val archiveDir=File(context.filesDir,"imported_sources").apply { mkdirs() }
-                pendingSourceFiles=uris.map { uri ->
-                    val displayName=context.contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use { cursor -> if(cursor.moveToFirst()) cursor.getString(0) else "documento" } ?: "documento"
-                    val safeName=displayName.replace(Regex("[^A-Za-z0-9._-]"),"_")
-                    val target=File(archiveDir,UUID.randomUUID().toString()+"_"+safeName)
-                    context.contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { output -> input.copyTo(output) } } ?: error("Não foi possível arquivar "+displayName)
-                    PendingSourceFile(displayName,context.contentResolver.getType(uri).orEmpty(),target.relativeTo(context.filesDir).path)
-                }
                 pending=doc; previewCategories=doc.categories; dialog="preview"
             }
             catch(e:Exception) { error=e.message ?: "Não foi possível ler o arquivo." }
@@ -120,8 +119,7 @@ private fun ComprasProApp() {
             if(current==null) {
                 Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        Button(onClick={chooseFile.launch(arrayOf("*/*"))}) { Icon(Icons.Default.Add,null);Text("Nova lista") }
-                        OutlinedButton(onClick={dialog="newEvent";name=""}) { Text("Criar evento") }
+                        Button(onClick={dialog="newEvent";name="";dateStart="";dateEnd="";projectedBeverages="";projectedOther=""}) { Icon(Icons.Default.Add,null);Text("Novo evento") }
                     }
                     Spacer(Modifier.height(12.dp))
                     LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -161,6 +159,7 @@ private fun ComprasProApp() {
                 Column(Modifier.fillMaxSize().padding(padding).padding(12.dp)) {
                     OutlinedTextField(search,{search=it},Modifier.fillMaxWidth(),singleLine=true,label={Text("Buscar produto")},leadingIcon={Icon(Icons.Default.Search,null)})
                     Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Button(onClick={chooseFile.launch(arrayOf("*/*"))}) { Icon(Icons.Default.FileOpen,null);Text("Importar listas") }
                         TextButton(onClick={dialog="newCategory";name=""}) { Text("+ Categoria") }
                         TextButton(onClick={financeType="BEBIDAS";amount="";dialog="finance"}) { Text("+ Bebidas") }
                         TextButton(onClick={financeType="OUTRAS";amount="";dialog="finance"}) { Text("+ Outras") }
@@ -267,9 +266,10 @@ private fun ComprasProApp() {
                 when(dialog) {
                     "newEvent","editEvent","duplicateEvent" -> {
                         OutlinedTextField(name,{name=it},label={Text("Nome")})
-                        OutlinedTextField(dateStart,{dateStart=it},label={Text("Data inicial dd/mm/aaaa")})
-                        OutlinedTextField(dateEnd,{dateEnd=it},label={Text("Data final dd/mm/aaaa")})
-                        if(dialog=="editEvent") { OutlinedTextField(projectedBeverages,{projectedBeverages=it},label={Text("Previsão bebidas (R$)")}); OutlinedTextField(projectedOther,{projectedOther=it},label={Text("Previsão outras compras (R$)")}) }
+                        OutlinedTextField(dateStart,{dateStart=formatDateInput(it)},label={Text("Data inicial dd/mm/aaaa")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true)
+                        OutlinedTextField(dateEnd,{dateEnd=formatDateInput(it)},label={Text("Data final dd/mm/aaaa")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true)
+                        OutlinedTextField(projectedBeverages,{projectedBeverages=it},label={Text("Previsão inicial de bebidas (R$)")})
+                        OutlinedTextField(projectedOther,{projectedOther=it},label={Text("Previsão inicial de outras compras (R$)")})
                     }
                     "newCategory","renameCategory" -> OutlinedTextField(name,{name=it},label={Text("Categoria")})
                     "newItem","editItem" -> {
@@ -319,7 +319,7 @@ private fun ComprasProApp() {
             scope.launch {
                 try {
                 when(action) {
-                    "newEvent" -> if(name.isNotBlank()) dao.insertEvent(EventEntity(name=name,startDate=dateStart,endDate=dateEnd))
+                    "newEvent" -> if(name.isNotBlank()) { val id=dao.insertEvent(EventEntity(name=name,startDate=dateStart,endDate=dateEnd,projectedBeverages=parseMoney(projectedBeverages) ?: 0.0,projectedOther=parseMoney(projectedOther) ?: 0.0)); current=dao.event(id); search=""; expanded=emptySet() }
                     "duplicateEvent" -> current?.let { dao.duplicateEvent(it.id,name,dateStart,dateEnd) }
                     "editEvent" -> current?.let { val b=parseMoney(projectedBeverages) ?: 0.0; val o=parseMoney(projectedOther) ?: 0.0; val changed=it.copy(name=name,startDate=dateStart,endDate=dateEnd,projectedBeverages=b,projectedOther=o); dao.updateEvent(changed); current=changed }
                     "deleteEvent" -> current?.let { dao.deleteEvent(it.id);current=null }
@@ -335,21 +335,21 @@ private fun ComprasProApp() {
                     "deleteItem" -> itemTarget?.let { dao.deleteItem(it.id) }
                     "finance" -> parseMoney(amount)?.takeIf { it > 0 }?.let { dao.insertEntry(FinancialEntryEntity(eventId=current!!.id,type=financeType,amount=it)) }
                     "preview" -> pending?.let { doc ->
-                        val beverageProjection=previewCategories.filter { it.name.contains("bebida",true) }.flatMap { it.items }.sumOf { it.totalPrice ?: 0.0 }
-                        val otherProjection=previewCategories.filterNot { it.name.contains("bebida",true) }.flatMap { it.items }.sumOf { it.totalPrice ?: 0.0 }
-                        val id=dao.insertEvent(EventEntity(name=doc.sourceName.substringBeforeLast('.').ifBlank{"Nova lista"},projectedBeverages=beverageProjection,projectedOther=otherProjection,
-                            reportedBeverages=doc.reportedBeverages ?: if (previewCategories.any { it.name.contains("bebida",true) }) doc.documentTotal else null,
-                            reportedOther=doc.reportedOther ?: if (previewCategories.none { it.name.contains("bebida",true) }) doc.documentTotal else null))
-                        previewCategories.forEachIndexed { categoryIndex, c ->
-                            val cid=dao.insertCategory(CategoryEntity(eventId=id,name=c.name,sortOrder=categoryIndex))
-                            c.items.forEachIndexed { itemIndex, item -> dao.insertItem(ItemEntity(categoryId=cid,name=item.name,quantity=item.quantity,note=item.note,sourceInfo=item.sourceInfo,unitPrice=item.unitPrice,totalPrice=item.totalPrice,sortOrder=itemIndex)) }
+                        val targetEvent=current ?: error("Crie ou abra um evento antes de importar listas.")
+                        previewCategories.forEach { c ->
+                            val existing=dao.categories(targetEvent.id).firstOrNull { it.name.trim().equals(c.name.trim(),true) }
+                            val cid=existing?.id ?: dao.insertCategory(CategoryEntity(eventId=targetEvent.id,name=c.name,sortOrder=dao.categories(targetEvent.id).size))
+                            val existingItems=dao.items(cid)
+                            c.items.forEach { item ->
+                                val same=existingItems.firstOrNull { it.name.trim().equals(item.name.trim(),true) }
+                                if(same==null) dao.insertItem(ItemEntity(categoryId=cid,name=item.name,quantity=item.quantity,note=item.note,sourceInfo=item.sourceInfo,unitPrice=item.unitPrice,totalPrice=item.totalPrice,sortOrder=dao.items(cid).size))
+                                else dao.updateItem(same.copy(quantity=if(item.quantity.isNotBlank()) item.quantity else same.quantity,note=if(item.note.isNotBlank()) item.note else same.note,sourceInfo=if(item.sourceInfo.isNotBlank()) item.sourceInfo else same.sourceInfo,unitPrice=item.unitPrice ?: same.unitPrice,totalPrice=item.totalPrice ?: same.totalPrice))
+                            }
                         }
-                        pendingSourceFiles.forEach { source -> dao.insertSourceFile(SourceFileEntity(eventId=id,fileName=source.fileName,mimeType=source.mimeType,relativePath=source.relativePath)) }
-                        pendingSourceFiles=emptyList()
-                        // Após salvar a importação, voltar à tela inicial para mostrar o card.
-                        current=null
-                        expanded=emptySet()
-                        search=""
+                        doc.reportedBeverages?.let { dao.updateEvent(targetEvent.copy(reportedBeverages=it)) }
+                        doc.reportedOther?.let { fresh=dao.event(targetEvent.id); if(fresh!=null) dao.updateEvent(fresh.copy(reportedOther=it)) }
+                        current=dao.event(targetEvent.id)
+                        expanded=emptySet(); search=""
                     }
                 }
                 dialog=""
@@ -359,7 +359,7 @@ private fun ComprasProApp() {
                 }
             }
         }) { Text(if(dialog.startsWith("delete")) "Excluir" else "Salvar") }},
-        dismissButton={TextButton(onClick={dialog="";pending=null;pendingSourceFiles=emptyList()}) { Text("Cancelar") }}
+        dismissButton={TextButton(onClick={dialog="";pending=null}) { Text("Cancelar") }}
     )
     error?.let { msg -> AlertDialog(onDismissRequest={error=null},title={Text("Compras PRO")},text={Text(msg)},confirmButton={TextButton(onClick={error=null}){Text("OK")}}) }
 }
