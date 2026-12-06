@@ -229,9 +229,12 @@ private fun ComprasProApp() {
                     "preview" -> {
                         Text(pending?.sourceName.orEmpty(),fontWeight=FontWeight.Bold)
                         pending?.warnings?.forEach { Text("Atenção: "+it,color=MaterialTheme.colorScheme.error) }
-                        pending?.categories?.forEach { c ->
-                            Text(c.name+" ("+c.items.size+" itens)",fontWeight=FontWeight.Bold)
-                            c.items.take(8).forEach { item -> Text((if(item.needsReview) "⚠ " else "")+item.name+"  "+item.quantity, color=if(item.needsReview) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.bodySmall) }
+                        previewCategories.forEachIndexed { ci, category ->
+                            Text(category.name + " (" + category.items.size + " itens)",fontWeight=FontWeight.Bold)
+                            category.items.forEachIndexed { ii, item ->
+                                OutlinedTextField(item.name,{ value -> previewCategories=previewCategories.mapIndexed { ix, old -> if(ix==ci) old.copy(items=old.items.mapIndexed { iy, oldItem -> if(iy==ii) oldItem.copy(name=value) else oldItem }) else old } },Modifier.fillMaxWidth(),label={Text(if(item.needsReview) "Revisar produto" else "Produto")},isError=item.needsReview,singleLine=true)
+                                OutlinedTextField(item.quantity,{ value -> previewCategories=previewCategories.mapIndexed { ix, old -> if(ix==ci) old.copy(items=old.items.mapIndexed { iy, oldItem -> if(iy==ii) oldItem.copy(quantity=value) else oldItem }) else old } },Modifier.fillMaxWidth(),label={Text("Quantidade / unidade")},isError=item.needsReview,singleLine=true)
+                            }
                         }
                         Text("A importação é uma prévia automática; confira os dados após salvar.")
                     }
