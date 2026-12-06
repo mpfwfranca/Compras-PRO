@@ -1,7 +1,5 @@
 name: Android APK
 on:
-  push:
-    branches: [ main ]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,9 +15,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle assembleDebug
+      - run: gradle assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: Compras-PRO-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Compras-PRO-release
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
