@@ -64,13 +64,14 @@ private fun ComprasProApp() {
     var entryTypeEdit by remember { mutableStateOf("OUTRAS") }
     var financeType by remember { mutableStateOf("OUTRAS") }
     var pending by remember { mutableStateOf<ImportedDocument?>(null) }
+    var previewCategories by remember { mutableStateOf<List<ImportedCategory>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf(setOf<Long>()) }
     val importer= remember { DocumentImporter(context) }
 
     val chooseFile= rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         if(uris.isNotEmpty()) scope.launch {
-            try { pending=importer.readMany(uris); dialog="preview" }
+            try { val doc=importer.readMany(uris); pending=doc; previewCategories=doc.categories; dialog="preview" }
             catch(e:Exception) { error=e.message ?: "Não foi possível ler o arquivo." }
         }
     }
@@ -254,12 +255,12 @@ private fun ComprasProApp() {
                     "deleteItem" -> itemTarget?.let { dao.deleteItem(it.id) }
                     "finance" -> amount.replace(",",".").toDoubleOrNull()?.let { dao.insertEntry(FinancialEntryEntity(eventId=current!!.id,type=financeType,amount=it)) }
                     "preview" -> pending?.let { doc ->
-                        val beverageProjection=doc.categories.filter { it.name.contains("bebida",true) }.flatMap { it.items }.sumOf { it.totalPrice ?: 0.0 }
-                        val otherProjection=doc.categories.filterNot { it.name.contains("bebida",true) }.flatMap { it.items }.sumOf { it.totalPrice ?: 0.0 }
+                        val beverageProjection=previewCategories.filter { it.name.contains("bebida",true) }.flatMap { it.items }.sumOf { it.totalPrice ?: 0.0 }
+                        val otherProjection=previewCategories.filterNot { it.name.contains("bebida",true) }.flatMap { it.items }.sumOf { it.totalPrice ?: 0.0 }
                         val id=dao.insertEvent(EventEntity(name=doc.sourceName.substringBeforeLast('.').ifBlank{"Nova lista"},projectedBeverages=beverageProjection,projectedOther=otherProjection,
-                            reportedBeverages=if (doc.categories.any { it.name.contains("bebida",true) }) doc.documentTotal else null,
-                            reportedOther=if (doc.categories.none { it.name.contains("bebida",true) }) doc.documentTotal else null))
-                        doc.categories.forEachIndexed { categoryIndex, c ->
+                            reportedBeverages=if (previewCategories.any { it.name.contains("bebida",true) }) doc.documentTotal else null,
+                            reportedOther=if (previewCategories.none { it.name.contains("bebida",true) }) doc.documentTotal else null))
+                        previewCategories.forEachIndexed { categoryIndex, c ->
                             val cid=dao.insertCategory(CategoryEntity(eventId=id,name=c.name,sortOrder=categoryIndex))
                             c.items.forEachIndexed { itemIndex, item -> dao.insertItem(ItemEntity(categoryId=cid,name=item.name,quantity=item.quantity,note=item.note,sourceInfo=item.sourceInfo,unitPrice=item.unitPrice,totalPrice=item.totalPrice,sortOrder=itemIndex)) }
                         }
