@@ -84,6 +84,17 @@ class BackupManager(private val context: Context, private val dao: ComprasDao) {
                 val entry=entries.getJSONObject(j)
                 dao.insertEntry(FinancialEntryEntity(eventId=eventId,type=entry.optString("type"),amount=entry.optDouble("amount"),createdAt=entry.optLong("createdAt")))
             }
+            val attachments=e.optJSONArray("sourceFiles") ?: JSONArray()
+            for (j in 0 until attachments.length()) {
+                val source=attachments.getJSONObject(j)
+                if (!source.isNull("content")) {
+                    val originalName=source.optString("fileName","arquivo").replace(Regex("[^A-Za-z0-9._-]"),"_")
+                    val directory=File(context.filesDir,"imported_sources").apply { mkdirs() }
+                    val target=File(directory,UUID.randomUUID().toString()+"_"+originalName)
+                    target.writeBytes(Base64.decode(source.getString("content"),Base64.DEFAULT))
+                    dao.insertSourceFile(SourceFileEntity(eventId=eventId,fileName=source.optString("fileName"),mimeType=source.optString("mimeType"),relativePath=target.relativeTo(context.filesDir).path))
+                }
+            }
         }
     }
 
