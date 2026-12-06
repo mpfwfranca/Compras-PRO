@@ -7,6 +7,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -69,6 +71,8 @@ private fun ComprasProApp() {
     var previewCategories by remember { mutableStateOf<List<ImportedCategory>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf(setOf<Long>()) }
+    var draggedCategoryId by remember { mutableStateOf<Long?>(null) }
+    var draggedItemId by remember { mutableStateOf<Long?>(null) }
     val importer= remember { DocumentImporter(context) }
 
     val chooseFile= rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
@@ -145,12 +149,37 @@ private fun ComprasProApp() {
                         TextButton(onClick={financeType="BEBIDAS";amount="";dialog="finance"}) { Text("+ Bebidas") }
                         TextButton(onClick={financeType="OUTRAS";amount="";dialog="finance"}) { Text("+ Outras") }
                     }
-                    LazyColumn(Modifier.heightIn(max=520.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    LazyColumn(Modifier.fillMaxWidth().weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         items(cats,key={it.id}) { cat ->
                             val products by dao.observeItems(cat.id).collectAsState(initial=emptyList())
                             val visibleProducts=products.filter { it.name.contains(search,true) }
-                            Card(Modifier.fillMaxWidth()) {
+                            Card(Modifier.fillMaxWidth().pointerInput(cat.id, cats) {
+                                var accumulated = 0f
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = { draggedCategoryId = cat.id; accumulated = 0f },
+                                    onDragEnd = { draggedCategoryId = null },
+                                    onDragCancel = { draggedCategoryId = null }
+                                ) { change, dragAmount ->
+                                    change.consume()
+                                    accumulated += dragAmount.y
+                                    if (kotlin.math.abs(accumulated) > 55f) {
+                                        val direction = if (accumulated > 0f) 1 else -1
+                                        accumulated = 0f
+                                        scope.launch {
+                                            val ordered = dao.categories(eventId).toMutableList()
+                                            val from = ordered.indexOfFirst { it.id == cat.id }
+                                            val to = (from + direction).coerceIn(0, ordered.lastIndex)
+                                            if (from >= 0 && from != to) {
+                                                val moving = ordered.removeAt(from)
+                                                ordered.add(to, moving)
+                                                ordered.forEachIndexed { index, value -> dao.updateCategory(value.copy(sortOrder = index)) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }) {
                                 Column(Modifier.padding(8.dp)) {
+                                    if (draggedCategoryId == cat.id) Text("Reposicionando categoria…", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
                                     Row {
                                         Text(cat.name.uppercase()+"  "+products.count{it.checked}+"/"+products.size,Modifier.weight(1f),fontWeight=FontWeight.Bold)
                                         IconButton(onClick={scope.launch { val list=dao.categories(eventId); val idx=list.indexOfFirst{it.id==cat.id}; if(idx>0) { val prev=list[idx-1]; dao.updateCategory(cat.copy(sortOrder=prev.sortOrder)); dao.updateCategory(prev.copy(sortOrder=cat.sortOrder)) } }}) { Icon(Icons.Default.ArrowUpward,"Mover categoria para cima") }
@@ -160,7 +189,35 @@ private fun ComprasProApp() {
                                         IconButton(onClick={categoryTarget=cat;dialog="categoryOptions"}) { Icon(Icons.Default.MoreVert,"Opções") }
                                     }
                                     if(cat.id in expanded || search.isNotBlank()) visibleProducts.forEachIndexed { itemIndex, item ->
-                                        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().pointerInput(item.id, products) {
+                                                var accumulated = 0f
+                                                detectDragGesturesAfterLongPress(
+                                                    onDragStart = { draggedItemId = item.id; accumulated = 0f },
+                                                    onDragEnd = { draggedItemId = null },
+                                                    onDragCancel = { draggedItemId = null }
+                                                ) { change, dragAmount ->
+                                                    change.consume()
+                                                    accumulated += dragAmount.y
+                                                    if (kotlin.math.abs(accumulated) > 42f) {
+                                                        val direction = if (accumulated > 0f) 1 else -1
+                                                        accumulated = 0f
+                                                        scope.launch {
+                                                            val ordered = dao.items(cat.id).toMutableList()
+                                                            val from = ordered.indexOfFirst { it.id == item.id }
+                                                            val to = (from + direction).coerceIn(0, ordered.lastIndex)
+                                                            if (from >= 0 && from != to) {
+                                                                val moving = ordered.removeAt(from)
+                                                                ordered.add(to, moving)
+                                                                ordered.forEachIndexed { index, value -> dao.updateItem(value.copy(sortOrder = index)) }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            verticalAlignment=androidx.compose.ui.Alignment.CenterVertically
+                                        ) {
+                                            if (draggedItemId == item.id) Text("↕", color = MaterialTheme.colorScheme.primary)
                                             IconButton(onClick={itemTarget=item;note=item.note;sourceInfo=item.sourceInfo;dialog="itemInfo"}) { Icon(Icons.Default.ChatBubbleOutline,"Observação",tint=if(item.note.isBlank() && item.sourceInfo.isBlank()) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary) }
                                             Text(item.name,Modifier.weight(1f).clickable { itemTarget=item;name=item.name;quantity=item.quantity;note=item.note;sourceInfo=item.sourceInfo;unitPrice=item.unitPrice?.toString().orEmpty();totalPrice=item.totalPrice?.toString().orEmpty();dialog="editItem" },style=MaterialTheme.typography.bodySmall)
                                             Text(item.quantity,style=MaterialTheme.typography.bodySmall)
