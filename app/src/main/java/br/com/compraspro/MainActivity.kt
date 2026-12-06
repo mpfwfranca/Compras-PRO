@@ -49,6 +49,8 @@ private fun ComprasProApp() {
     var amount by remember { mutableStateOf("") }
     var projectedBeverages by remember { mutableStateOf("") }
     var projectedOther by remember { mutableStateOf("") }
+    var projectedBeverages by remember { mutableStateOf("") }
+    var projectedOther by remember { mutableStateOf("") }
     var categoryTarget by remember { mutableStateOf<CategoryEntity?>(null) }
     var itemTarget by remember { mutableStateOf<ItemEntity?>(null) }
     var search by remember { mutableStateOf("") }
@@ -149,7 +151,7 @@ private fun ComprasProApp() {
                                         IconButton(onClick={categoryTarget=cat;dialog="newItem";name="";amount=""}) { Icon(Icons.Default.Add,"Adicionar item") }
                                         IconButton(onClick={categoryTarget=cat;dialog="categoryOptions"}) { Icon(Icons.Default.MoreVert,"Opções") }
                                     }
-                                    if(cat.id in expanded || search.isNotBlank()) visibleProducts.forEach { item ->
+                                    if(cat.id in expanded || search.isNotBlank()) visibleProducts.forEachIndexed { itemIndex, item ->
                                         Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
                                             IconButton(onClick={itemTarget=item;name=item.note;dialog="note"}) { Icon(Icons.Default.ChatBubbleOutline,"Observação",tint=if(item.note.isBlank() && item.sourceInfo.isBlank()) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary) }
                                             Text(item.name,Modifier.weight(1f).clickable { itemTarget=item;name=item.name;quantity=item.quantity;note=item.note;sourceInfo=item.sourceInfo;unitPrice=item.unitPrice?.toString().orEmpty();totalPrice=item.totalPrice?.toString().orEmpty();dialog="editItem" },style=MaterialTheme.typography.bodySmall)
@@ -249,7 +251,7 @@ private fun ComprasProApp() {
                             reportedOther=if (doc.categories.none { it.name.contains("bebida",true) }) doc.documentTotal else null))
                         doc.categories.forEach { c ->
                             val cid=dao.insertCategory(CategoryEntity(eventId=id,name=c.name))
-                            c.items.forEach { item -> dao.insertItem(ItemEntity(categoryId=cid,name=item.name,quantity=item.quantity,note=item.note,sourceInfo=item.sourceInfo,unitPrice=item.unitPrice,totalPrice=item.totalPrice)) }
+                            c.items.forEachIndexed { itemIndex, item -> dao.insertItem(ItemEntity(categoryId=cid,name=item.name,quantity=item.quantity,note=item.note,sourceInfo=item.sourceInfo,unitPrice=item.unitPrice,totalPrice=item.totalPrice,sortOrder=itemIndex)) }
                         }
                         current=dao.event(id)
                     }
