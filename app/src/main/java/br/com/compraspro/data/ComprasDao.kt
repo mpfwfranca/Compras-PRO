@@ -1,6 +1,8 @@
 package br.com.compraspro.data
 
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -46,6 +48,10 @@ interface ComprasDao {
     @Query("SELECT COALESCE(SUM(amount),0) FROM financial_entries WHERE eventId=:eventId AND type=:type")
     fun observeTotal(eventId: Long, type: String): Flow<Double>
     @Insert suspend fun insertEntry(value: FinancialEntryEntity): Long
+
+    @Query("SELECT * FROM source_files WHERE eventId=:eventId ORDER BY createdAt, id")
+    suspend fun sourceFiles(eventId: Long): List<SourceFileEntity>
+    @Insert suspend fun insertSourceFile(value: SourceFileEntity): Long
     @Update suspend fun updateEntry(value: FinancialEntryEntity)
     @Query("DELETE FROM financial_entries WHERE id=:id") suspend fun deleteEntry(id: Long)
 
@@ -63,15 +69,21 @@ interface ComprasDao {
     }
 }
 
-@Database(entities=[EventEntity::class, CategoryEntity::class, ItemEntity::class, FinancialEntryEntity::class], version=1, exportSchema=false)
+@Database(entities=[EventEntity::class, CategoryEntity::class, ItemEntity::class, FinancialEntryEntity::class, SourceFileEntity::class], version=2, exportSchema=false)
 abstract class ComprasDatabase : RoomDatabase() {
     abstract fun dao(): ComprasDao
     companion object {
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("CREATE TABLE IF NOT EXISTS source_files (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, eventId INTEGER NOT NULL, fileName TEXT NOT NULL, mimeType TEXT NOT NULL, relativePath TEXT NOT NULL, createdAt INTEGER NOT NULL, FOREIGN KEY(eventId) REFERENCES events(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_source_files_eventId ON source_files(eventId)")
+            }
+        }
         @Volatile private var INSTANCE: ComprasDatabase? = null
         fun get(context: android.content.Context): ComprasDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(context.applicationContext, ComprasDatabase::class.java, "compras-pro.db")
-                    .build().also { INSTANCE = it }
+                    .addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
             }
     }
 }
