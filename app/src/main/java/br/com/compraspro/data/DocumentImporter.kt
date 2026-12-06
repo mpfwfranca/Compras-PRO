@@ -67,7 +67,7 @@ class DocumentImporter(private val context: Context) {
         val categories = linkedMapOf<String, MutableList<ImportedItem>>()
         var current = if (norm(source).contains("bebida")) "Bebidas" else "Itens para revisar"
         val lines = raw.lines().map { it.trim() }.filter { it.isNotBlank() }
-        val known = listOf("Hortifruti","Açougue e Peixaria","Frios, Laticínios e Ovos","Padaria e Confeitaria","Congelados","Mercearia Salgada, Grãos e Massas","Molhos, Azeites, Conservas e Temperos","Mercearia Doce, Matinais e Petiscos","Serviços / Extras","Limpeza e Descartáveis","Farmácia")
+        val known = listOf("Bebidas","Hortifruti","Açougue e Peixaria","Frios, Laticínios e Ovos","Padaria e Confeitaria","Congelados","Mercearia Salgada, Grãos e Massas","Molhos, Azeites, Conservas e Temperos","Mercearia Doce, Matinais e Petiscos","Serviços / Extras","Limpeza e Descartáveis","Farmácia")
         var documentTotal: Double? = null
         lines.forEach { line ->
             val normalized = norm(line)
