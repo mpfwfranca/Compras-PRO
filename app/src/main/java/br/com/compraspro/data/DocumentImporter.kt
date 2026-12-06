@@ -77,7 +77,7 @@ class DocumentImporter(private val context: Context) {
                 documentTotal = Regex("""[0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}|[0-9]+,[0-9]{2}""")
                     .findAll(line).lastOrNull()?.value?.replace(".","")?.replace(",",".")?.toDoubleOrNull()
             }
-            val observationMatch = Regex("""(?i)\\bOBS\\.?\\s*[:\\-]\\s*(.+)$""").find(line)
+            val observationMatch = Regex("""(?i)\bOBS\.?\s*[:\-]\s*(.+)$""").find(line)
             if (normalized.startsWith("obs") && categories[current]?.isNotEmpty() == true) {
                 val list = categories[current]!!
                 val last = list.last()
