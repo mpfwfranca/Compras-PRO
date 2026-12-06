@@ -1,142 +1,214 @@
 package br.com.compraspro
 
-import android.content.ContentValues
-import android.database.sqlite.SQLiteOpenHelper
-import android.database.sqlite.SQLiteDatabase
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-
-data class Evento(val id: Long, val nome: String)
-data class Categoria(val id: Long, val nome: String)
-data class Produto(val id: Long, val nome: String, val qtd: String, val comprado: Boolean)
-
-class Banco(ctx: android.content.Context) : SQLiteOpenHelper(ctx, "compraspro.db", null, 1) {
-    override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE eventos(id INTEGER PRIMARY KEY AUTOINCREMENT,nome TEXT NOT NULL)")
-        db.execSQL("CREATE TABLE categorias(id INTEGER PRIMARY KEY AUTOINCREMENT,event_id INTEGER,nome TEXT NOT NULL)")
-        db.execSQL("CREATE TABLE produtos(id INTEGER PRIMARY KEY AUTOINCREMENT,cat_id INTEGER,nome TEXT NOT NULL,qtd TEXT,comprado INTEGER DEFAULT 0)")
-        db.execSQL("CREATE TABLE lancamentos(id INTEGER PRIMARY KEY AUTOINCREMENT,event_id INTEGER,tipo TEXT,valor REAL)")
-    }
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
-    fun eventos(): List<Evento> = buildList {
-        readableDatabase.rawQuery("SELECT id,nome FROM eventos ORDER BY id DESC",null).use { c -> while(c.moveToNext()) add(Evento(c.getLong(0),c.getString(1))) }
-    }
-    fun inserir(tabela:String, valores:ContentValues) = writableDatabase.insert(tabela,null,valores)
-    fun excluir(tabela:String,id:Long) { writableDatabase.delete(tabela,"id=?",arrayOf(id.toString())) }
-    fun categorias(event:Long):List<Categoria> = buildList {
-        readableDatabase.rawQuery("SELECT id,nome FROM categorias WHERE event_id=? ORDER BY nome",arrayOf(event.toString())).use { c -> while(c.moveToNext()) add(Categoria(c.getLong(0),c.getString(1))) }
-    }
-    fun produtos(cat:Long):List<Produto> = buildList {
-        readableDatabase.rawQuery("SELECT id,nome,qtd,comprado FROM produtos WHERE cat_id=? ORDER BY nome",arrayOf(cat.toString())).use { c -> while(c.moveToNext()) add(Produto(c.getLong(0),c.getString(1),c.getString(2) ?: "",c.getInt(3)==1)) }
-    }
-    fun marcar(id:Long,ok:Boolean) { writableDatabase.execSQL("UPDATE produtos SET comprado=? WHERE id=?", arrayOf(if(ok) 1 else 0,id)) }
-    fun total(event:Long,tipo:String):Double {
-        readableDatabase.rawQuery("SELECT COALESCE(SUM(valor),0) FROM lancamentos WHERE event_id=? AND tipo=?",arrayOf(event.toString(),tipo)).use { c -> c.moveToFirst(); return c.getDouble(0) }
-    }
-}
+import androidx.compose.ui.platform.LocalContext
+import br.com.compraspro.data.*
+import kotlinx.coroutines.launch
+import java.text.NumberFormat
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { Tela(Banco(this)) } }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { ComprasProApp() }
+    }
 }
+
+private fun brl(value: Double) = NumberFormat.getCurrencyInstance(Locale("pt","BR")).format(value)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Tela(db:Banco) {
-    var atualiza by remember { mutableIntStateOf(0) }
-    var evento by remember { mutableStateOf<Evento?>(null) }
-    var categoria by remember { mutableStateOf<Categoria?>(null) }
-    var dialogo by remember { mutableStateOf("") }
-    var nome by remember { mutableStateOf("") }
-    var qtd by remember { mutableStateOf("") }
-    var valor by remember { mutableStateOf("") }
-    var busca by remember { mutableStateOf("") }
-    val eventos = remember(atualiza) { db.eventos() }
+private fun ComprasProApp() {
+    val context= LocalContext.current
+    val db= remember { ComprasDatabase.get(context) }
+    val dao=db.dao()
+    val scope= rememberCoroutineScope()
+    val events by dao.observeEvents().collectAsState(initial= emptyList())
+    var current by remember { mutableStateOf<EventEntity?>(null) }
+    var categories by remember { mutableStateOf<List<CategoryEntity>>(emptyList()) }
+    var dialog by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var dateStart by remember { mutableStateOf("") }
+    var dateEnd by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var categoryTarget by remember { mutableStateOf<CategoryEntity?>(null) }
+    var itemTarget by remember { mutableStateOf<ItemEntity?>(null) }
+    var financeType by remember { mutableStateOf("OUTRAS") }
+    var pending by remember { mutableStateOf<ImportedDocument?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var expanded by remember { mutableStateOf(setOf<Long>()) }
+    val importer= remember { DocumentImporter(context) }
+
+    val chooseFile= rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if(uri!=null) scope.launch {
+            try { pending=importer.read(uri); dialog="preview" }
+            catch(e:Exception) { error=e.message ?: "Não foi possível ler o arquivo." }
+        }
+    }
+    val exportBackup= rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if(uri!=null) scope.launch { try { BackupManager(context,dao).export(uri);error="Backup exportado." } catch(e:Exception) { error=e.message } }
+    }
+    val restoreBackup= rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if(uri!=null) scope.launch { try { BackupManager(context,dao).restore(uri);error="Backup restaurado. Os eventos foram adicionados." } catch(e:Exception) { error=e.message } }
+    }
+
     MaterialTheme {
-        Scaffold(topBar = { TopAppBar(
-            title={Text(evento?.nome ?: "Compras PRO",fontWeight=FontWeight.Bold)},
-            navigationIcon={if(evento!=null) IconButton(onClick={evento=null;categoria=null}) { Icon(Icons.Default.ArrowBack,"Voltar") }},
-            actions={if(evento==null) IconButton(onClick={dialogo="evento"}) { Icon(Icons.Default.Add,"Novo evento") }}
-        ) }) { p ->
-            if(evento==null) LazyColumn(Modifier.fillMaxSize().padding(p).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                item { Text("LISTAS DE COMPRAS",style=MaterialTheme.typography.titleMedium) }
-                items(eventos,key={it.id}) { e ->
-                    Card(Modifier.fillMaxWidth().clickable { evento=e }) {
-                        Row(Modifier.padding(16.dp),horizontalArrangement=Arrangement.SpaceBetween) {
-                            Text(e.nome,Modifier.weight(1f),fontWeight=FontWeight.Bold)
-                            IconButton(onClick={db.excluir("eventos",e.id);atualiza++}) { Icon(Icons.Default.Delete,"Excluir evento") }
+        Scaffold(topBar={
+            TopAppBar(
+                title={ Text(current?.name ?: "Compras PRO",fontWeight=FontWeight.Bold) },
+                navigationIcon={ if(current!=null) IconButton(onClick={current=null}) { Icon(Icons.Default.ArrowBack,"Voltar") } },
+                actions={
+                    if(current==null) {
+                        IconButton(onClick={exportBackup.launch("compras-pro-backup.json")}) { Icon(Icons.Default.Upload,"Exportar backup") }
+                        IconButton(onClick={restoreBackup.launch(arrayOf("application/json","text/*"))}) { Icon(Icons.Default.Download,"Restaurar backup") }
+                    }
+                }
+            )
+        }) { padding ->
+            if(current==null) {
+                Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Button(onClick={chooseFile.launch(arrayOf("*/*"))}) { Icon(Icons.Default.Add,null);Text("Nova lista") }
+                        OutlinedButton(onClick={dialog="newEvent";name=""}) { Text("Criar evento") }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                        items(events,key={it.id}) { event ->
+                            Card(Modifier.fillMaxWidth().clickable { current=event }) {
+                                Column(Modifier.padding(14.dp)) {
+                                    Text(event.name,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
+                                    Text("Previsto em bebidas: "+brl(event.projectedBeverages)+" | outras: "+brl(event.projectedOther))
+                                    Row {
+                                        TextButton(onClick={current=event;name=event.name;dateStart=event.startDate;dateEnd=event.endDate;dialog="editEvent"}) { Text("Editar") }
+                                        TextButton(onClick={scope.launch { dao.duplicateEvent(event.id,event.name+" (cópia)","","") }}) { Text("Duplicar") }
+                                        TextButton(onClick={current=event;dialog="deleteEvent"}) { Text("Excluir") }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-                if(eventos.isEmpty()) item { Text("Toque no + para criar seu primeiro evento.") }
             } else {
-                val cats=remember(atualiza,evento!!.id) { db.categorias(evento!!.id) }
-                Column(Modifier.fillMaxSize().padding(p).padding(12.dp)) {
-                    OutlinedTextField(busca,{busca=it},Modifier.fillMaxWidth(),label={Text("Buscar produto")},singleLine=true)
-                    Row {
-                        TextButton(onClick={dialogo="categoria"}) { Text("+ Categoria") }
-                        TextButton(onClick={dialogo="bebidas"}) { Text("+ R$ Bebidas") }
-                        TextButton(onClick={dialogo="outras"}) { Text("+ R$ Outras") }
+                val eventId=current!!.id
+                val cats by dao.observeCategories(eventId).collectAsState(initial=emptyList())
+                Column(Modifier.fillMaxSize().padding(padding).padding(12.dp)) {
+                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick={dialog="newCategory";name=""}) { Text("+ Categoria") }
+                        TextButton(onClick={financeType="BEBIDAS";amount="";dialog="finance"}) { Text("+ Bebidas") }
+                        TextButton(onClick={financeType="OUTRAS";amount="";dialog="finance"}) { Text("+ Outras") }
                     }
                     LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         items(cats,key={it.id}) { cat ->
-                            val prods=remember(atualiza,cat.id) { db.produtos(cat.id) }.filter { it.nome.contains(busca,true) }
+                            val products by dao.observeItems(cat.id).collectAsState(initial=emptyList())
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(8.dp)) {
-                                    Row(horizontalArrangement=Arrangement.SpaceBetween,modifier=Modifier.fillMaxWidth()) {
-                                        Text("${cat.nome}  ${prods.count{it.comprado}}/${prods.size}",fontWeight=FontWeight.Bold)
-                                        TextButton(onClick={categoria=cat;dialogo="produto"}) { Text("+ Item") }
+                                    Row {
+                                        Text(cat.name.uppercase()+"  "+products.count{it.checked}+"/"+products.size,Modifier.weight(1f),fontWeight=FontWeight.Bold)
+                                        IconButton(onClick={expanded=if(cat.id in expanded) expanded-cat.id else expanded+cat.id}) { Icon(if(cat.id in expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,"Expandir") }
+                                        IconButton(onClick={categoryTarget=cat;dialog="newItem";name="";amount=""}) { Icon(Icons.Default.Add,"Adicionar item") }
+                                        IconButton(onClick={categoryTarget=cat;dialog="categoryOptions"}) { Icon(Icons.Default.MoreVert,"Opções") }
                                     }
-                                    prods.forEach { prod ->
+                                    if(cat.id in expanded) products.forEach { item ->
                                         Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                                            Checkbox(prod.comprado,{db.marcar(prod.id,it);atualiza++})
-                                            Text(prod.nome,Modifier.weight(1f))
-                                            Text(prod.qtd)
-                                            IconButton(onClick={db.excluir("produtos",prod.id);atualiza++}) { Icon(Icons.Default.Delete,"Excluir") }
+                                            IconButton(onClick={itemTarget=item;name=item.note;dialog="note"}) { Icon(Icons.Default.ChatBubbleOutline,"Observação",tint=if(item.note.isBlank()) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary) }
+                                            Text(item.name,Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+                                            Text(item.quantity,style=MaterialTheme.typography.bodySmall)
+                                            Checkbox(item.checked,{scope.launch { dao.updateItem(item.copy(checked=it)) }})
+                                            IconButton(onClick={itemTarget=item;dialog="deleteItem"}) { Icon(Icons.Default.Delete,"Excluir") }
                                         }
                                     }
                                 }
                             }
                         }
                     }
-                    Text("Final bebidas: R$ ${"%.2f".format(db.total(evento!!.id,"BEBIDAS"))}   |   Outras: R$ ${"%.2f".format(db.total(evento!!.id,"OUTRAS"))}",fontWeight=FontWeight.Bold,modifier=Modifier.padding(8.dp))
                 }
             }
-        } 
+        }
     }
-    if(dialogo.isNotEmpty()) AlertDialog(
-        onDismissRequest={dialogo=""},
-        title={Text(when(dialogo){"evento"->"Novo evento";"categoria"->"Nova categoria";"produto"->"Novo item";"bebidas"->"Lançamento de bebidas";else->"Lançamento de outras compras"})},
+
+    if(dialog.isNotBlank()) AlertDialog(
+        onDismissRequest={dialog=""},
+        title={Text(when(dialog) {
+            "newEvent"->"Novo evento";"editEvent"->"Editar evento";"deleteEvent"->"Excluir evento?"
+            "newCategory"->"Nova categoria";"newItem"->"Novo item";"note"->"Observação"
+            "finance"->"Lançamento financeiro";"preview"->"Prévia da importação";"categoryOptions"->"Categoria"
+            "renameCategory"->"Renomear categoria";"deleteCategory"->"Excluir categoria?";"deleteItem"->"Excluir item?"
+            else->"Compras PRO"
+        })},
         text={
-            Column {
-                if(dialogo=="produto") {
-                    OutlinedTextField(nome,{nome=it},label={Text("Produto")})
-                    OutlinedTextField(qtd,{qtd=it},label={Text("Quantidade / unidade")})
-                } else OutlinedTextField(if(dialogo=="bebidas"||dialogo=="outras") valor else nome,{if(dialogo=="bebidas"||dialogo=="outras") valor=it else nome=it},label={Text(if(dialogo=="bebidas"||dialogo=="outras") "Valor em R$" else "Nome")})
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                when(dialog) {
+                    "newEvent","editEvent" -> {
+                        OutlinedTextField(name,{name=it},label={Text("Nome")})
+                        OutlinedTextField(dateStart,{dateStart=it},label={Text("Data inicial dd/mm/aaaa")})
+                        OutlinedTextField(dateEnd,{dateEnd=it},label={Text("Data final dd/mm/aaaa")})
+                    }
+                    "newCategory","renameCategory" -> OutlinedTextField(name,{name=it},label={Text("Categoria")})
+                    "newItem" -> {
+                        OutlinedTextField(name,{name=it},label={Text("Produto")})
+                        OutlinedTextField(amount,{amount=it},label={Text("Quantidade e unidade")})
+                    }
+                    "note" -> OutlinedTextField(name,{name=it},label={Text("Observação")})
+                    "finance" -> OutlinedTextField(amount,{amount=it},label={Text("Valor em R$")})
+                    "deleteEvent" -> Text("O evento e todos os seus dados serão excluídos.")
+                    "deleteCategory" -> Text("Todos os itens desta categoria serão excluídos.")
+                    "deleteItem" -> Text("Este item será excluído.")
+                    "categoryOptions" -> {
+                        Text(categoryTarget?.name.orEmpty())
+                        TextButton(onClick={name=categoryTarget?.name.orEmpty();dialog="renameCategory"}) { Text("Renomear") }
+                        TextButton(onClick={dialog="deleteCategory"}) { Text("Excluir categoria") }
+                    }
+                    "preview" -> {
+                        Text(pending?.sourceName.orEmpty(),fontWeight=FontWeight.Bold)
+                        pending?.warnings?.forEach { Text("Atenção: "+it,color=MaterialTheme.colorScheme.error) }
+                        pending?.categories?.forEach { c -> Text(c.name+" ("+c.items.size+" itens)",fontWeight=FontWeight.Bold) }
+                        Text("A importação é uma prévia automática; confira os dados após salvar.")
+                    }
+                }
             }
         },
         confirmButton={TextButton(onClick={
-            when(dialogo) {
-                "evento" -> if(nome.isNotBlank()) db.inserir("eventos",ContentValues().apply{put("nome",nome.trim())})
-                "categoria" -> if(nome.isNotBlank()) db.inserir("categorias",ContentValues().apply{put("event_id",evento!!.id);put("nome",nome.trim())})
-                "produto" -> if(nome.isNotBlank()) db.inserir("produtos",ContentValues().apply{put("cat_id",categoria!!.id);put("nome",nome.trim());put("qtd",qtd)})
-                "bebidas","outras" -> valor.replace(",",".").toDoubleOrNull()?.let { db.inserir("lancamentos",ContentValues().apply{put("event_id",evento!!.id);put("tipo",if(dialogo=="bebidas") "BEBIDAS" else "OUTRAS");put("valor",it)}) }
+            scope.launch {
+                when(dialog) {
+                    "newEvent" -> if(name.isNotBlank()) dao.insertEvent(EventEntity(name=name,startDate=dateStart,endDate=dateEnd))
+                    "editEvent" -> current?.let { dao.updateEvent(it.copy(name=name,startDate=dateStart,endDate=dateEnd));current=it.copy(name=name,startDate=dateStart,endDate=dateEnd) }
+                    "deleteEvent" -> current?.let { dao.deleteEvent(it.id);current=null }
+                    "newCategory" -> if(name.isNotBlank()) dao.insertCategory(CategoryEntity(eventId=current!!.id,name=name))
+                    "renameCategory" -> categoryTarget?.let { dao.updateCategory(it.copy(name=name)) }
+                    "deleteCategory" -> categoryTarget?.let { dao.deleteCategory(it.id) }
+                    "newItem" -> if(name.isNotBlank()) categoryTarget?.let { dao.insertItem(ItemEntity(categoryId=it.id,name=name,quantity=amount)) }
+                    "note" -> itemTarget?.let { dao.updateItem(it.copy(note=name)) }
+                    "deleteItem" -> itemTarget?.let { dao.deleteItem(it.id) }
+                    "finance" -> amount.replace(",",".").toDoubleOrNull()?.let { dao.insertEntry(FinancialEntryEntity(eventId=current!!.id,type=financeType,amount=it)) }
+                    "preview" -> pending?.let { doc ->
+                        val id=dao.insertEvent(EventEntity(name=doc.sourceName.substringBeforeLast('.').ifBlank{"Nova lista"}))
+                        doc.categories.forEach { c ->
+                            val cid=dao.insertCategory(CategoryEntity(eventId=id,name=c.name))
+                            c.items.forEach { item -> dao.insertItem(ItemEntity(categoryId=cid,name=item.name,quantity=item.quantity,note=item.note,sourceInfo=item.sourceInfo,unitPrice=item.unitPrice,totalPrice=item.totalPrice)) }
+                        }
+                        current=dao.event(id)
+                    }
+                }
             }
-            nome="";qtd="";valor="";dialogo="";atualiza++
-        }) { Text("Salvar") }},
-        dismissButton={TextButton(onClick={dialogo="";nome="";qtd="";valor=""}) { Text("Cancelar") }}
+            dialog="";name="";amount="";pending=null
+        }) { Text(if(dialog.startsWith("delete")) "Excluir" else "Salvar") }},
+        dismissButton={TextButton(onClick={dialog="";pending=null}) { Text("Cancelar") }}
     )
+    error?.let { msg -> AlertDialog(onDismissRequest={error=null},title={Text("Compras PRO")},text={Text(msg)},confirmButton={TextButton(onClick={error=null}){Text("OK")}}) }
 }
