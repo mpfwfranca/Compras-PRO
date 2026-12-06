@@ -155,7 +155,7 @@ private fun ComprasProApp() {
                                     }
                                     if(cat.id in expanded || search.isNotBlank()) visibleProducts.forEachIndexed { itemIndex, item ->
                                         Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                                            IconButton(onClick={itemTarget=item;name=item.note;dialog="note"}) { Icon(Icons.Default.ChatBubbleOutline,"Observação",tint=if(item.note.isBlank() && item.sourceInfo.isBlank()) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary) }
+                                            IconButton(onClick={itemTarget=item;note=item.note;sourceInfo=item.sourceInfo;dialog="itemInfo"}) { Icon(Icons.Default.ChatBubbleOutline,"Observação",tint=if(item.note.isBlank() && item.sourceInfo.isBlank()) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary) }
                                             Text(item.name,Modifier.weight(1f).clickable { itemTarget=item;name=item.name;quantity=item.quantity;note=item.note;sourceInfo=item.sourceInfo;unitPrice=item.unitPrice?.toString().orEmpty();totalPrice=item.totalPrice?.toString().orEmpty();dialog="editItem" },style=MaterialTheme.typography.bodySmall)
                                             Text(item.quantity,style=MaterialTheme.typography.bodySmall)
                                             IconButton(onClick={itemTarget=item;unitPrice=item.unitPrice?.toString().orEmpty();totalPrice=item.totalPrice?.toString().orEmpty();dialog="itemPrice"}) { Icon(Icons.Default.AttachMoney,"Preço") }
@@ -178,7 +178,7 @@ private fun ComprasProApp() {
         onDismissRequest={dialog=""},
         title={Text(when(dialog) {
             "newEvent"->"Novo evento";"editEvent"->"Editar evento";"duplicateEvent"->"Duplicar evento";"deleteEvent"->"Excluir evento?"
-            "newCategory"->"Nova categoria";"newItem"->"Novo item";"editItem"->"Editar item";"note"->"Observação";"financeHistory"->"Histórico financeiro";"editEntry"->"Corrigir lançamento"
+            "newCategory"->"Nova categoria";"newItem"->"Novo item";"editItem"->"Editar item";"note"->"Observação";"itemInfo"->"Informações do item";"financeHistory"->"Histórico financeiro";"editEntry"->"Corrigir lançamento"
             "finance"->"Lançamento financeiro";"preview"->"Prévia da importação";"categoryOptions"->"Categoria"
             "renameCategory"->"Renomear categoria";"deleteCategory"->"Excluir categoria?";"deleteItem"->"Excluir item?"
             else->"Compras PRO"
@@ -202,6 +202,7 @@ private fun ComprasProApp() {
                         OutlinedTextField(totalPrice,{totalPrice=it},label={Text("Preço total (R$)")})
                     }
                     "note" -> OutlinedTextField(name,{name=it},label={Text("Observação")})
+                    "itemInfo" -> { OutlinedTextField(note,{note=it},label={Text("Observação")}); OutlinedTextField(sourceInfo,{sourceInfo=it},label={Text("Categoria / informação da fonte")}) }
                     "itemPrice" -> { OutlinedTextField(unitPrice,{unitPrice=it},label={Text("Preço unitário (R$)")}); OutlinedTextField(totalPrice,{totalPrice=it},label={Text("Preço total (R$)")}) }
                     "finance" -> {
                         OutlinedTextField(amount,{amount=it},label={Text("Valor em R$")})
@@ -245,6 +246,7 @@ private fun ComprasProApp() {
                     "editItem" -> itemTarget?.let { dao.updateItem(it.copy(name=name,quantity=quantity,note=note,sourceInfo=sourceInfo,unitPrice=unitPrice.replace(",",".").toDoubleOrNull(),totalPrice=totalPrice.replace(",",".").toDoubleOrNull())) }
                     "editEntry" -> entryTarget?.let { dao.updateEntry(it.copy(amount=amount.replace(",",".").toDoubleOrNull() ?: it.amount,type=entryTypeEdit)) }
                     "note" -> itemTarget?.let { dao.updateItem(it.copy(note=name)) }
+                    "itemInfo" -> itemTarget?.let { dao.updateItem(it.copy(note=note,sourceInfo=sourceInfo)) }
                     "itemPrice" -> itemTarget?.let { dao.updateItem(it.copy(unitPrice=unitPrice.replace(",",".").toDoubleOrNull(),totalPrice=totalPrice.replace(",",".").toDoubleOrNull())) }
                     "deleteItem" -> itemTarget?.let { dao.deleteItem(it.id) }
                     "finance" -> amount.replace(",",".").toDoubleOrNull()?.let { dao.insertEntry(FinancialEntryEntity(eventId=current!!.id,type=financeType,amount=it)) }
