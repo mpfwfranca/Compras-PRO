@@ -31,7 +31,7 @@ class DocumentImporter(private val context: Context) {
         val mime = context.contentResolver.getType(uri).orEmpty()
         val raw = when {
             mime == "application/pdf" || name.endsWith(".pdf", true) -> readPdf(uri)
-            mime.startsWith("image/") -> readImage(uri)
+            mime.startsWith("image/") || listOf(".jpg",".jpeg",".png",".webp",".bmp").any { name.endsWith(it,true) } -> readImage(uri)
             else -> throw IllegalArgumentException("Formato recebido ($mime) ainda não possui leitor automático. Use PDF ou imagem.")
         }
         return parseText(name, raw)
