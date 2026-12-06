@@ -50,12 +50,3 @@ data class FinancialEntryEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "source_files", foreignKeys = [ForeignKey(entity = EventEntity::class, parentColumns = ["id"], childColumns = ["eventId"], onDelete = ForeignKey.CASCADE)], indices = [Index("eventId")])
-data class SourceFileEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val eventId: Long,
-    val fileName: String,
-    val mimeType: String,
-    val relativePath: String,
-    val createdAt: Long = System.currentTimeMillis()
-)
