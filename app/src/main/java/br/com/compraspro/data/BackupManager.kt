@@ -5,9 +5,6 @@ import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.flow.first
-import android.util.Base64
-import java.io.File
-import java.util.UUID
 
 class BackupManager(private val context: Context, private val dao: ComprasDao) {
     suspend fun export(uri: Uri) {
@@ -39,13 +36,6 @@ class BackupManager(private val context: Context, private val dao: ComprasDao) {
                 entries.put(JSONObject().put("type", entry.type).put("amount", entry.amount).put("createdAt", entry.createdAt))
             }
             e.put("entries", entries)
-            val attachments = JSONArray()
-            dao.sourceFiles(event.id).forEach { source ->
-                val sourceFile = File(context.filesDir, source.relativePath)
-                val encoded = if (sourceFile.exists()) Base64.encodeToString(sourceFile.readBytes(), Base64.NO_WRAP) else JSONObject.NULL
-                attachments.put(JSONObject().put("fileName", source.fileName).put("mimeType", source.mimeType).put("content", encoded))
-            }
-            e.put("sourceFiles", attachments)
             eventsJson.put(e)
         }
         root.put("events", eventsJson)
@@ -83,17 +73,6 @@ class BackupManager(private val context: Context, private val dao: ComprasDao) {
             for (j in 0 until entries.length()) {
                 val entry=entries.getJSONObject(j)
                 dao.insertEntry(FinancialEntryEntity(eventId=eventId,type=entry.optString("type"),amount=entry.optDouble("amount"),createdAt=entry.optLong("createdAt")))
-            }
-            val attachments=e.optJSONArray("sourceFiles") ?: JSONArray()
-            for (j in 0 until attachments.length()) {
-                val source=attachments.getJSONObject(j)
-                if (!source.isNull("content")) {
-                    val originalName=source.optString("fileName","arquivo").replace(Regex("[^A-Za-z0-9._-]"),"_")
-                    val directory=File(context.filesDir,"imported_sources").apply { mkdirs() }
-                    val target=File(directory,UUID.randomUUID().toString()+"_"+originalName)
-                    target.writeBytes(Base64.decode(source.getString("content"),Base64.DEFAULT))
-                    dao.insertSourceFile(SourceFileEntity(eventId=eventId,fileName=source.optString("fileName"),mimeType=source.optString("mimeType"),relativePath=target.relativeTo(context.filesDir).path))
-                }
             }
         }
     }
