@@ -110,12 +110,12 @@ private fun ComprasProApp() {
                                         Text(event.name,Modifier.weight(1f),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
                                         Text(status,style=MaterialTheme.typography.labelSmall,color=if(status=="Concluída") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary)
                                     }
-                                    Text(checkedCount.toString()+"/"+itemCount.toString()+" itens conferidos",style=MaterialTheme.typography.bodySmall)
+                                    Text("☑ "+checkedCount.toString()+"/"+itemCount.toString(),style=MaterialTheme.typography.bodySmall)
                                     Text("Bebidas: previsto "+brl(event.projectedBeverages)+" | final "+brl(beverageFinal),style=MaterialTheme.typography.bodySmall)
                                     Text("Outras: previsto "+brl(event.projectedOther)+" | final "+brl(otherFinal),style=MaterialTheme.typography.bodySmall)
                                     Row {
                                         TextButton(onClick={current=event;name=event.name;dateStart=event.startDate;dateEnd=event.endDate;dialog="editEvent"}) { Text("Editar") }
-                                        TextButton(onClick={scope.launch { dao.duplicateEvent(event.id,event.name+" (cópia)","","") }}) { Text("Duplicar") }
+                                        TextButton(onClick={current=event;name=event.name+" (cópia)";dateStart="";dateEnd="";dialog="duplicateEvent"}) { Text("Duplicar") }
                                         TextButton(onClick={current=event;dialog="deleteEvent"}) { Text("Excluir") }
                                     }
                                 }
@@ -150,8 +150,11 @@ private fun ComprasProApp() {
                                             IconButton(onClick={itemTarget=item;name=item.note;dialog="note"}) { Icon(Icons.Default.ChatBubbleOutline,"Observação",tint=if(item.note.isBlank()) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary) }
                                             Text(item.name,Modifier.weight(1f).clickable { itemTarget=item;name=item.name;quantity=item.quantity;note=item.note;sourceInfo=item.sourceInfo;unitPrice=item.unitPrice?.toString().orEmpty();totalPrice=item.totalPrice?.toString().orEmpty();dialog="editItem" },style=MaterialTheme.typography.bodySmall)
                                             Text(item.quantity,style=MaterialTheme.typography.bodySmall)
+                                            IconButton(onClick={itemTarget=item;unitPrice=item.unitPrice?.toString().orEmpty();totalPrice=item.totalPrice?.toString().orEmpty();dialog="itemPrice"}) { Icon(Icons.Default.AttachMoney,"Preço") }
                                             Checkbox(item.checked,{scope.launch { dao.updateItem(item.copy(checked=it)) }})
                                             IconButton(onClick={itemTarget=item;dialog="deleteItem"}) { Icon(Icons.Default.Delete,"Excluir") }
+                                            IconButton(onClick={scope.launch { val list=dao.items(cat.id); if(itemIndex>0) { val prev=list[itemIndex-1]; dao.updateItem(item.copy(sortOrder=prev.sortOrder)); dao.updateItem(prev.copy(sortOrder=item.sortOrder)) } }}) { Icon(Icons.Default.ArrowUpward,"Mover item para cima") }
+                                            IconButton(onClick={scope.launch { val list=dao.items(cat.id); if(itemIndex<list.lastIndex) { val next=list[itemIndex+1]; dao.updateItem(item.copy(sortOrder=next.sortOrder)); dao.updateItem(next.copy(sortOrder=item.sortOrder)) } }}) { Icon(Icons.Default.ArrowDownward,"Mover item para baixo") }
                                         }
                                     }
                                 }
@@ -166,7 +169,7 @@ private fun ComprasProApp() {
     if(dialog.isNotBlank()) AlertDialog(
         onDismissRequest={dialog=""},
         title={Text(when(dialog) {
-            "newEvent"->"Novo evento";"editEvent"->"Editar evento";"deleteEvent"->"Excluir evento?"
+            "newEvent"->"Novo evento";"editEvent"->"Editar evento";"duplicateEvent"->"Duplicar evento";"deleteEvent"->"Excluir evento?"
             "newCategory"->"Nova categoria";"newItem"->"Novo item";"editItem"->"Editar item";"note"->"Observação";"financeHistory"->"Histórico financeiro";"editEntry"->"Corrigir lançamento"
             "finance"->"Lançamento financeiro";"preview"->"Prévia da importação";"categoryOptions"->"Categoria"
             "renameCategory"->"Renomear categoria";"deleteCategory"->"Excluir categoria?";"deleteItem"->"Excluir item?"
@@ -175,7 +178,7 @@ private fun ComprasProApp() {
         text={
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 when(dialog) {
-                    "newEvent","editEvent" -> {
+                    "newEvent","editEvent","duplicateEvent" -> {
                         OutlinedTextField(name,{name=it},label={Text("Nome")})
                         OutlinedTextField(dateStart,{dateStart=it},label={Text("Data inicial dd/mm/aaaa")})
                         OutlinedTextField(dateEnd,{dateEnd=it},label={Text("Data final dd/mm/aaaa")})
@@ -190,6 +193,7 @@ private fun ComprasProApp() {
                         OutlinedTextField(totalPrice,{totalPrice=it},label={Text("Preço total (R$)")})
                     }
                     "note" -> OutlinedTextField(name,{name=it},label={Text("Observação")})
+                    "itemPrice" -> { OutlinedTextField(unitPrice,{unitPrice=it},label={Text("Preço unitário (R$)")}); OutlinedTextField(totalPrice,{totalPrice=it},label={Text("Preço total (R$)")}) }
                     "finance" -> {
                         OutlinedTextField(amount,{amount=it},label={Text("Valor em R$")})
                         TextButton(onClick={dialog="financeHistory"}) { Text("Histórico") }
@@ -219,6 +223,7 @@ private fun ComprasProApp() {
             scope.launch {
                 when(dialog) {
                     "newEvent" -> if(name.isNotBlank()) dao.insertEvent(EventEntity(name=name,startDate=dateStart,endDate=dateEnd))
+                    "duplicateEvent" -> current?.let { dao.duplicateEvent(it.id,name,dateStart,dateEnd) }
                     "editEvent" -> current?.let { dao.updateEvent(it.copy(name=name,startDate=dateStart,endDate=dateEnd));current=it.copy(name=name,startDate=dateStart,endDate=dateEnd) }
                     "deleteEvent" -> current?.let { dao.deleteEvent(it.id);current=null }
                     "newCategory" -> if(name.isNotBlank()) dao.insertCategory(CategoryEntity(eventId=current!!.id,name=name))
@@ -228,6 +233,7 @@ private fun ComprasProApp() {
                     "editItem" -> itemTarget?.let { dao.updateItem(it.copy(name=name,quantity=quantity,note=note,sourceInfo=sourceInfo,unitPrice=unitPrice.replace(",",".").toDoubleOrNull(),totalPrice=totalPrice.replace(",",".").toDoubleOrNull())) }
                     "editEntry" -> entryTarget?.let { dao.updateEntry(it.copy(amount=amount.replace(",",".").toDoubleOrNull() ?: it.amount,type=entryTypeEdit)) }
                     "note" -> itemTarget?.let { dao.updateItem(it.copy(note=name)) }
+                    "itemPrice" -> itemTarget?.let { dao.updateItem(it.copy(unitPrice=unitPrice.replace(",",".").toDoubleOrNull(),totalPrice=totalPrice.replace(",",".").toDoubleOrNull())) }
                     "deleteItem" -> itemTarget?.let { dao.deleteItem(it.id) }
                     "finance" -> amount.replace(",",".").toDoubleOrNull()?.let { dao.insertEntry(FinancialEntryEntity(eventId=current!!.id,type=financeType,amount=it)) }
                     "preview" -> pending?.let { doc ->
