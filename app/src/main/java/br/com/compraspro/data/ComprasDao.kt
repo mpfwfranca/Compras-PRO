@@ -36,6 +36,8 @@ interface ComprasDao {
     @Query("SELECT COUNT(*) FROM items WHERE checked=1 AND categoryId IN (SELECT id FROM categories WHERE eventId=:eventId)") suspend fun eventCheckedCount(eventId: Long): Int
 
     @Query("SELECT * FROM financial_entries WHERE eventId=:eventId ORDER BY createdAt, id")
+    suspend fun entriesSnapshot(eventId: Long): List<FinancialEntryEntity>
+    @Query("SELECT * FROM financial_entries WHERE eventId=:eventId ORDER BY createdAt, id")
     fun observeEntries(eventId: Long): Flow<List<FinancialEntryEntity>>
     @Query("SELECT COALESCE(SUM(amount),0) FROM financial_entries WHERE eventId=:eventId AND type=:type")
     fun observeTotal(eventId: Long, type: String): Flow<Double>
