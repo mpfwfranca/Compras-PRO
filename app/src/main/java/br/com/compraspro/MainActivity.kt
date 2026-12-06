@@ -247,13 +247,13 @@ private fun ComprasProApp() {
                     "renameCategory" -> categoryTarget?.let { dao.updateCategory(it.copy(name=name)) }
                     "deleteCategory" -> categoryTarget?.let { dao.deleteCategory(it.id) }
                     "newItem" -> if(name.isNotBlank()) categoryTarget?.let { dao.insertItem(ItemEntity(categoryId=it.id,name=name,quantity=quantity,note=note,sourceInfo=sourceInfo,unitPrice=parseMoney(unitPrice),totalPrice=parseMoney(totalPrice),sortOrder=dao.items(it.id).size)) }
-                    "editItem" -> itemTarget?.let { dao.updateItem(it.copy(name=name,quantity=quantity,note=note,sourceInfo=sourceInfo,unitPrice=unitPrice.replace(",",".").toDoubleOrNull(),totalPrice=totalPrice.replace(",",".").toDoubleOrNull())) }
+                    "editItem" -> itemTarget?.let { dao.updateItem(it.copy(name=name,quantity=quantity,note=note,sourceInfo=sourceInfo,unitPrice=parseMoney(unitPrice),totalPrice=parseMoney(totalPrice))) }
                     "editEntry" -> entryTarget?.let { dao.updateEntry(it.copy(amount=parseMoney(amount) ?: it.amount,type=entryTypeEdit)) }
                     "note" -> itemTarget?.let { dao.updateItem(it.copy(note=name)) }
                     "itemInfo" -> itemTarget?.let { dao.updateItem(it.copy(note=note,sourceInfo=sourceInfo)) }
                     "itemPrice" -> itemTarget?.let { dao.updateItem(it.copy(unitPrice=unitPrice.replace(",",".").toDoubleOrNull(),totalPrice=totalPrice.replace(",",".").toDoubleOrNull())) }
                     "deleteItem" -> itemTarget?.let { dao.deleteItem(it.id) }
-                    "finance" -> amount.replace(",",".").toDoubleOrNull()?.let { dao.insertEntry(FinancialEntryEntity(eventId=current!!.id,type=financeType,amount=it)) }
+                    "finance" -> parseMoney(amount)?.takeIf { it > 0 }?.let { dao.insertEntry(FinancialEntryEntity(eventId=current!!.id,type=financeType,amount=it)) }
                     "preview" -> pending?.let { doc ->
                         val beverageProjection=previewCategories.filter { it.name.contains("bebida",true) }.flatMap { it.items }.sumOf { it.totalPrice ?: 0.0 }
                         val otherProjection=previewCategories.filterNot { it.name.contains("bebida",true) }.flatMap { it.items }.sumOf { it.totalPrice ?: 0.0 }
