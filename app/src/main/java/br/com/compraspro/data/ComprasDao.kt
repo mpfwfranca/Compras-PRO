@@ -49,9 +49,6 @@ interface ComprasDao {
     fun observeTotal(eventId: Long, type: String): Flow<Double>
     @Insert suspend fun insertEntry(value: FinancialEntryEntity): Long
 
-    @Query("SELECT * FROM source_files WHERE eventId=:eventId ORDER BY createdAt, id")
-    suspend fun sourceFiles(eventId: Long): List<SourceFileEntity>
-    @Insert suspend fun insertSourceFile(value: SourceFileEntity): Long
     @Update suspend fun updateEntry(value: FinancialEntryEntity)
     @Query("DELETE FROM financial_entries WHERE id=:id") suspend fun deleteEntry(id: Long)
 
@@ -69,7 +66,7 @@ interface ComprasDao {
     }
 }
 
-@Database(entities=[EventEntity::class, CategoryEntity::class, ItemEntity::class, FinancialEntryEntity::class, SourceFileEntity::class], version=2, exportSchema=false)
+@Database(entities=[EventEntity::class, CategoryEntity::class, ItemEntity::class, FinancialEntryEntity::class], version=3, exportSchema=false)
 abstract class ComprasDatabase : RoomDatabase() {
     abstract fun dao(): ComprasDao
     companion object {
@@ -79,11 +76,14 @@ abstract class ComprasDatabase : RoomDatabase() {
                 database.execSQL("CREATE INDEX IF NOT EXISTS index_source_files_eventId ON source_files(eventId)")
             }
         }
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(database: SupportSQLiteDatabase) { database.execSQL("DROP TABLE IF EXISTS source_files") }
+        }
         @Volatile private var INSTANCE: ComprasDatabase? = null
         fun get(context: android.content.Context): ComprasDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(context.applicationContext, ComprasDatabase::class.java, "compras-pro.db")
-                    .addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
             }
     }
 }
