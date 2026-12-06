@@ -41,11 +41,16 @@ class DocumentImporter(private val context: Context) {
     private fun parseText(source: String, raw: String): ImportedDocument {
         val warnings = mutableListOf<String>()
         val categories = linkedMapOf<String, MutableList<ImportedItem>>()
-        var current = "Itens para revisar"
+        var current = if (norm(source).contains("bebida")) "Bebidas" else "Itens para revisar"
         val lines = raw.lines().map { it.trim() }.filter { it.isNotBlank() }
         val known = listOf("Hortifruti","Açougue e Peixaria","Frios, Laticínios e Ovos","Padaria e Confeitaria","Congelados","Mercearia Salgada, Grãos e Massas","Molhos, Azeites, Conservas e Temperos","Mercearia Doce, Matinais e Petiscos","Serviços / Extras","Limpeza e Descartáveis","Farmácia")
+        var documentTotal: Double? = null
         lines.forEach { line ->
             val normalized = norm(line)
+            if (normalized.startsWith("total") || normalized.contains("valor total")) {
+                documentTotal = Regex("""[0-9]{1,3}(?:\\.[0-9]{3})*,[0-9]{2}|[0-9]+,[0-9]{2}""")
+                    .findAll(line).lastOrNull()?.value?.replace(".","")?.replace(",",".")?.toDoubleOrNull()
+            }
             val category = known.firstOrNull { norm(it) == normalized || normalized.contains(norm(it)) && normalized.length < 65 }
             if (category != null) {
                 current = category
@@ -54,7 +59,7 @@ class DocumentImporter(private val context: Context) {
                 val money = Regex("""R?\$?\s*([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}|[0-9]+,[0-9]{2})""").findAll(line).mapNotNull { it.groupValues[1].replace(".","").replace(",",".").toDoubleOrNull() }.toList()
                 val quantity = Regex("""\b\d+(?:[,.]\d+)?\s*(?:un|und|kg|g|l|ml|pct|pct\.|cx|fd|sc|dz|bdj|pct|pac|lt)\b""", RegexOption.IGNORE_CASE).find(line)?.value.orEmpty()
                 val clean = line.replace(Regex("""R?\$?\s*[0-9.]+,[0-9]{2}"""), "").replace(Regex("""\s{2,}"""), " ").trim(' ', '-', '|', '•')
-                if (clean.length >= 3 && clean.any { it.isLetter() }) {
+                if (!normalized.startsWith("total") && clean.length >= 3 && clean.any { it.isLetter() }) {
                     categories.getOrPut(current) { mutableListOf() }.add(
                         ImportedItem(clean, quantity, totalPrice=money.lastOrNull(), needsReview=money.isEmpty() || quantity.isBlank())
                     )
@@ -63,7 +68,7 @@ class DocumentImporter(private val context: Context) {
         }
         if (categories.isEmpty()) warnings += "Não foi possível identificar categorias automaticamente. Revise os itens antes de importar."
         if (categories.values.flatten().any { it.needsReview }) warnings += "Há linhas com quantidade ou preço não reconhecidos. Confira os itens destacados na prévia."
-        return ImportedDocument(source, categories.map { ImportedCategory(it.key, it.value.sortedBy { item -> item.name.lowercase() }) }, warnings=warnings)
+        return ImportedDocument(source, categories.map { ImportedCategory(it.key, it.value.sortedBy { item -> item.name.lowercase() }) }, documentTotal=documentTotal, warnings=warnings)
     }
 
     private fun norm(value: String) = Normalizer.normalize(value, Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase().replace(Regex("[^a-z0-9 ]"), "").trim()
