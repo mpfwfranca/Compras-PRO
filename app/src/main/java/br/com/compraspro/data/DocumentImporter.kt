@@ -5,6 +5,7 @@ import android.net.Uri
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.tom_roush.pdfbox.rendering.PDFRenderer
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -25,11 +26,23 @@ class DocumentImporter(private val context: Context) {
         return parseText(name, raw)
     }
 
-    private fun readPdf(uri: Uri): String {
+    private suspend fun readPdf(uri: Uri): String {
         PDFBoxResourceLoader.init(context)
         val input = context.contentResolver.openInputStream(uri) ?: error("Não foi possível abrir o PDF.")
         input.use { stream ->
-            PDDocument.load(stream).use { doc -> return PDFTextStripper().getText(doc) }
+            PDDocument.load(stream).use { doc ->
+                val extracted = PDFTextStripper().getText(doc)
+                if (extracted.isNotBlank()) return extracted
+                val renderer = PDFRenderer(doc)
+                val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                val pages = mutableListOf<String>()
+                for (page in 0 until doc.numberOfPages) {
+                    val bitmap = renderer.renderImage(page, 2.0f)
+                    pages += recognizer.process(InputImage.fromBitmap(bitmap, 0)).await().text
+                    bitmap.recycle()
+                }
+                return pages.joinToString("\n")
+            }
         }
     }
 
@@ -64,7 +77,7 @@ class DocumentImporter(private val context: Context) {
                 if (!normalized.startsWith("total") && clean.length >= 3 && clean.any { it.isLetter() }) {
                     val targetCategory = if (current == "Limpeza e Descartáveis" && pharmacyLine) "Farmácia" else current
                     categories.getOrPut(targetCategory) { mutableListOf() }.add(
-                        ImportedItem(clean, quantity, totalPrice=money.lastOrNull(), needsReview=money.isEmpty() || quantity.isBlank())
+                        ImportedItem(clean, quantity, unitPrice=if(money.size>1) money.first() else null, totalPrice=money.lastOrNull(), needsReview=money.isEmpty() || quantity.isBlank())
                     )
                 }
             }
