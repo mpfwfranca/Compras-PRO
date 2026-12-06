@@ -13,6 +13,17 @@ import kotlinx.coroutines.tasks.await
 import java.text.Normalizer
 
 class DocumentImporter(private val context: Context) {
+    suspend fun readMany(uris: List<Uri>): ImportedDocument {
+        require(uris.isNotEmpty()) { "Selecione pelo menos um arquivo." }
+        val documents = uris.map { read(it) }
+        return ImportedDocument(
+            sourceName = documents.joinToString(" + ") { it.sourceName },
+            categories = documents.flatMap { it.categories },
+            documentTotal = if (documents.size == 1) documents.first().documentTotal else null,
+            warnings = documents.flatMap { it.warnings } + if (documents.size > 1) listOf("Os arquivos foram combinados em um único evento. Confira os totais de cada documento na origem.") else emptyList()
+        )
+    }
+
     suspend fun read(uri: Uri): ImportedDocument {
         val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else "Documento"
