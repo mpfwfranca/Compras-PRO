@@ -56,6 +56,7 @@ class DocumentImporter(private val context: Context) {
                     }.getText(doc)
                     val page = doc.getPage(2)
                     val columns = PDFTextStripperByArea().apply {
+                        setSortByPosition(true)
                         addRegion("limpeza", RectF(50f, 63f, 320f, 280f))
                         addRegion("farmacia", RectF(320f, 63f, 770f, 280f))
                         extractRegions(page)
