@@ -20,7 +20,9 @@ class DocumentImporter(private val context: Context) {
             sourceName = documents.joinToString(" + ") { it.sourceName },
             categories = documents.flatMap { it.categories },
             documentTotal = if (documents.size == 1) documents.first().documentTotal else null,
-            warnings = documents.flatMap { it.warnings } + if (documents.size > 1) listOf("Os arquivos foram combinados em um único evento. Confira os totais de cada documento na origem.") else emptyList()
+            warnings = documents.flatMap { it.warnings } + if (documents.size > 1) listOf("Os arquivos foram combinados em um único evento. Confira os totais de cada documento na origem.") else emptyList(),
+            reportedBeverages = documents.firstOrNull { norm(it.sourceName).contains("bebida") || it.categories.any { c -> norm(c.name) == "bebidas" } }?.documentTotal,
+            reportedOther = documents.firstOrNull { !(norm(it.sourceName).contains("bebida") || it.categories.any { c -> norm(c.name) == "bebidas" }) }?.documentTotal
         )
     }
 
