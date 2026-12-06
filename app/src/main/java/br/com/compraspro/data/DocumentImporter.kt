@@ -1,0 +1,70 @@
+package br.com.compraspro.data
+
+import android.content.Context
+import android.net.Uri
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.tasks.await
+import java.text.Normalizer
+
+class DocumentImporter(private val context: Context) {
+    suspend fun read(uri: Uri): ImportedDocument {
+        val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else "Documento"
+        } ?: "Documento"
+        val mime = context.contentResolver.getType(uri).orEmpty()
+        val raw = when {
+            mime == "application/pdf" || name.endsWith(".pdf", true) -> readPdf(uri)
+            mime.startsWith("image/") -> readImage(uri)
+            else -> throw IllegalArgumentException("Formato recebido ($mime) ainda não possui leitor automático. Use PDF ou imagem.")
+        }
+        return parseText(name, raw)
+    }
+
+    private fun readPdf(uri: Uri): String {
+        PDFBoxResourceLoader.init(context)
+        val input = context.contentResolver.openInputStream(uri) ?: error("Não foi possível abrir o PDF.")
+        input.use { stream ->
+            PDDocument.load(stream).use { doc -> return PDFTextStripper().getText(doc) }
+        }
+    }
+
+    private suspend fun readImage(uri: Uri): String {
+        val image = InputImage.fromFilePath(context, uri)
+        return TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).process(image).await().text
+    }
+
+    private fun parseText(source: String, raw: String): ImportedDocument {
+        val warnings = mutableListOf<String>()
+        val categories = linkedMapOf<String, MutableList<ImportedItem>>()
+        var current = "Itens para revisar"
+        val lines = raw.lines().map { it.trim() }.filter { it.isNotBlank() }
+        val known = listOf("Hortifruti","Açougue e Peixaria","Frios, Laticínios e Ovos","Padaria e Confeitaria","Congelados","Mercearia Salgada, Grãos e Massas","Molhos, Azeites, Conservas e Temperos","Mercearia Doce, Matinais e Petiscos","Serviços / Extras","Limpeza e Descartáveis","Farmácia")
+        lines.forEach { line ->
+            val normalized = norm(line)
+            val category = known.firstOrNull { norm(it) == normalized || normalized.contains(norm(it)) && normalized.length < 65 }
+            if (category != null) {
+                current = category
+                categories.getOrPut(current) { mutableListOf() }
+            } else {
+                val money = Regex("""R?\$?\s*([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}|[0-9]+,[0-9]{2})""").findAll(line).mapNotNull { it.groupValues[1].replace(".","").replace(",",".").toDoubleOrNull() }.toList()
+                val quantity = Regex("""\b\d+(?:[,.]\d+)?\s*(?:un|und|kg|g|l|ml|pct|pct\.|cx|fd|sc|dz|bdj|pct|pac|lt)\b""", RegexOption.IGNORE_CASE).find(line)?.value.orEmpty()
+                val clean = line.replace(Regex("""R?\$?\s*[0-9.]+,[0-9]{2}"""), "").replace(Regex("""\s{2,}"""), " ").trim(' ', '-', '|', '•')
+                if (clean.length >= 3 && clean.any { it.isLetter() }) {
+                    categories.getOrPut(current) { mutableListOf() }.add(
+                        ImportedItem(clean, quantity, totalPrice=money.lastOrNull(), needsReview=money.isEmpty() || quantity.isBlank())
+                    )
+                }
+            }
+        }
+        if (categories.isEmpty()) warnings += "Não foi possível identificar categorias automaticamente. Revise os itens antes de importar."
+        if (categories.values.flatten().any { it.needsReview }) warnings += "Há linhas com quantidade ou preço não reconhecidos. Confira os itens destacados na prévia."
+        return ImportedDocument(source, categories.map { ImportedCategory(it.key, it.value.sortedBy { item -> item.name.lowercase() }) }, warnings=warnings)
+    }
+
+    private fun norm(value: String) = Normalizer.normalize(value, Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase().replace(Regex("[^a-z0-9 ]"), "").trim()
+}
