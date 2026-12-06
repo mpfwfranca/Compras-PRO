@@ -6,7 +6,7 @@ import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.tom_roush.pdfbox.text.PDFTextStripperByArea
-import java.awt.Rectangle
+import android.graphics.RectF
 import com.tom_roush.pdfbox.rendering.PDFRenderer
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -56,8 +56,8 @@ class DocumentImporter(private val context: Context) {
                     }.getText(doc)
                     val page = doc.getPage(2)
                     val columns = PDFTextStripperByArea().apply {
-                        addRegion("limpeza", Rectangle(50, 45, 270, 230))
-                        addRegion("farmacia", Rectangle(320, 45, 450, 230))
+                        addRegion("limpeza", RectF(50f, 63f, 320f, 280f))
+                        addRegion("farmacia", RectF(320f, 63f, 770f, 280f))
                         extractRegions(page)
                     }
                     val cleaning = columns.getTextForRegion("limpeza")
