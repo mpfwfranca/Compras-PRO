@@ -208,7 +208,9 @@ private fun ComprasProApp() {
                     "deleteItem" -> itemTarget?.let { dao.deleteItem(it.id) }
                     "finance" -> amount.replace(",",".").toDoubleOrNull()?.let { dao.insertEntry(FinancialEntryEntity(eventId=current!!.id,type=financeType,amount=it)) }
                     "preview" -> pending?.let { doc ->
-                        val id=dao.insertEvent(EventEntity(name=doc.sourceName.substringBeforeLast('.').ifBlank{"Nova lista"}))
+                        val beverageProjection=doc.categories.filter { it.name.contains("bebida",true) }.flatMap { it.items }.sumOf { it.totalPrice ?: 0.0 }
+                        val otherProjection=doc.categories.filterNot { it.name.contains("bebida",true) }.flatMap { it.items }.sumOf { it.totalPrice ?: 0.0 }
+                        val id=dao.insertEvent(EventEntity(name=doc.sourceName.substringBeforeLast('.').ifBlank{"Nova lista"},projectedBeverages=beverageProjection,projectedOther=otherProjection))
                         doc.categories.forEach { c ->
                             val cid=dao.insertCategory(CategoryEntity(eventId=id,name=c.name))
                             c.items.forEach { item -> dao.insertItem(ItemEntity(categoryId=cid,name=item.name,quantity=item.quantity,note=item.note,sourceInfo=item.sourceInfo,unitPrice=item.unitPrice,totalPrice=item.totalPrice)) }
