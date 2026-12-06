@@ -47,6 +47,8 @@ private fun ComprasProApp() {
     var dateStart by remember { mutableStateOf("") }
     var dateEnd by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
+    var projectedBeverages by remember { mutableStateOf("") }
+    var projectedOther by remember { mutableStateOf("") }
     var categoryTarget by remember { mutableStateOf<CategoryEntity?>(null) }
     var itemTarget by remember { mutableStateOf<ItemEntity?>(null) }
     var search by remember { mutableStateOf("") }
@@ -114,7 +116,7 @@ private fun ComprasProApp() {
                                     Text("Bebidas: previsto "+brl(event.projectedBeverages)+" | final "+brl(beverageFinal),style=MaterialTheme.typography.bodySmall)
                                     Text("Outras: previsto "+brl(event.projectedOther)+" | final "+brl(otherFinal),style=MaterialTheme.typography.bodySmall)
                                     Row {
-                                        TextButton(onClick={current=event;name=event.name;dateStart=event.startDate;dateEnd=event.endDate;dialog="editEvent"}) { Text("Editar") }
+                                        TextButton(onClick={current=event;name=event.name;dateStart=event.startDate;dateEnd=event.endDate;projectedBeverages=event.projectedBeverages.toString();projectedOther=event.projectedOther.toString();dialog="editEvent"}) { Text("Editar") }
                                         TextButton(onClick={current=event;name=event.name+" (cópia)";dateStart="";dateEnd="";dialog="duplicateEvent"}) { Text("Duplicar") }
                                         TextButton(onClick={current=event;dialog="deleteEvent"}) { Text("Excluir") }
                                     }
@@ -182,6 +184,7 @@ private fun ComprasProApp() {
                         OutlinedTextField(name,{name=it},label={Text("Nome")})
                         OutlinedTextField(dateStart,{dateStart=it},label={Text("Data inicial dd/mm/aaaa")})
                         OutlinedTextField(dateEnd,{dateEnd=it},label={Text("Data final dd/mm/aaaa")})
+                        if(dialog=="editEvent") { OutlinedTextField(projectedBeverages,{projectedBeverages=it},label={Text("Previsão bebidas (R$)")}); OutlinedTextField(projectedOther,{projectedOther=it},label={Text("Previsão outras compras (R$)")}) }
                     }
                     "newCategory","renameCategory" -> OutlinedTextField(name,{name=it},label={Text("Categoria")})
                     "newItem","editItem" -> {
@@ -224,7 +227,7 @@ private fun ComprasProApp() {
                 when(dialog) {
                     "newEvent" -> if(name.isNotBlank()) dao.insertEvent(EventEntity(name=name,startDate=dateStart,endDate=dateEnd))
                     "duplicateEvent" -> current?.let { dao.duplicateEvent(it.id,name,dateStart,dateEnd) }
-                    "editEvent" -> current?.let { dao.updateEvent(it.copy(name=name,startDate=dateStart,endDate=dateEnd));current=it.copy(name=name,startDate=dateStart,endDate=dateEnd) }
+                    "editEvent" -> current?.let { val b=projectedBeverages.replace(",",".").toDoubleOrNull() ?: 0.0; val o=projectedOther.replace(",",".").toDoubleOrNull() ?: 0.0; val changed=it.copy(name=name,startDate=dateStart,endDate=dateEnd,projectedBeverages=b,projectedOther=o); dao.updateEvent(changed); current=changed }
                     "deleteEvent" -> current?.let { dao.deleteEvent(it.id);current=null }
                     "newCategory" -> if(name.isNotBlank()) dao.insertCategory(CategoryEntity(eventId=current!!.id,name=name))
                     "renameCategory" -> categoryTarget?.let { dao.updateCategory(it.copy(name=name)) }
