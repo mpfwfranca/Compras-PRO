@@ -117,7 +117,7 @@ class DocumentImporter(private val context: Context) {
                 val quantity = Regex("""\b\d+(?:[,.]\d+)?\s*(?:un|und|kg|g|l|ml|pct|pct\.|cx|fd|sc|dz|bdj|pct|pac|lt)\b""", RegexOption.IGNORE_CASE).find(line)?.value.orEmpty()
                 val productLine = if (observationMatch != null) line.substring(0, observationMatch.range.first).trim() else line
                 val clean = productLine.replace(Regex("""R?\$?\s*[0-9.]+,[0-9]{2}"""), "").replace(Regex("""\s{2,}"""), " ").trim(' ', '-', '|', '•')
-                if (!normalized.startsWith("total") && !normalized.startsWith("obs") && clean.length >= 3 && clean.any { it.isLetter() }) {
+                if (!normalized.startsWith("total") && !normalized.startsWith("obs") && !normalized.startsWith("remedios") && normalized != "soma" && clean.length >= 3 && clean.any { it.isLetter() }) {
                     val targetCategory = if (current == "Limpeza e Descartáveis" && pharmacyLine) "Farmácia" else current
                     categories.getOrPut(targetCategory) { mutableListOf() }.add(
                         ImportedItem(clean, quantity, note=observationMatch?.groupValues?.get(1).orEmpty(), unitPrice=if(money.size>1) money.first() else null, totalPrice=money.lastOrNull(), needsReview=money.isEmpty() || quantity.isBlank())
