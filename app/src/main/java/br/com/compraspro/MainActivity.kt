@@ -164,8 +164,8 @@ private fun ComprasProApp() {
                                             IconButton(onClick={itemTarget=item;unitPrice=item.unitPrice?.toString().orEmpty();totalPrice=item.totalPrice?.toString().orEmpty();dialog="itemPrice"}) { Icon(Icons.Default.AttachMoney,"Preço") }
                                             Checkbox(item.checked,{scope.launch { dao.updateItem(item.copy(checked=it)) }})
                                             IconButton(onClick={itemTarget=item;dialog="deleteItem"}) { Icon(Icons.Default.Delete,"Excluir") }
-                                            IconButton(onClick={scope.launch { val list=dao.items(cat.id); if(itemIndex>0) { val prev=list[itemIndex-1]; dao.updateItem(item.copy(sortOrder=prev.sortOrder)); dao.updateItem(prev.copy(sortOrder=item.sortOrder)) } }}) { Icon(Icons.Default.ArrowUpward,"Mover item para cima") }
-                                            IconButton(onClick={scope.launch { val list=dao.items(cat.id); if(itemIndex<list.lastIndex) { val next=list[itemIndex+1]; dao.updateItem(item.copy(sortOrder=next.sortOrder)); dao.updateItem(next.copy(sortOrder=item.sortOrder)) } }}) { Icon(Icons.Default.ArrowDownward,"Mover item para baixo") }
+                                            IconButton(onClick={scope.launch { val list=dao.items(cat.id); val idx=list.indexOfFirst{it.id==item.id}; if(idx>0) { val prev=list[idx-1]; dao.updateItem(item.copy(sortOrder=prev.sortOrder)); dao.updateItem(prev.copy(sortOrder=item.sortOrder)) } }}) { Icon(Icons.Default.ArrowUpward,"Mover item para cima") }
+                                            IconButton(onClick={scope.launch { val list=dao.items(cat.id); val idx=list.indexOfFirst{it.id==item.id}; if(idx>=0 && idx<list.lastIndex) { val next=list[idx+1]; dao.updateItem(item.copy(sortOrder=next.sortOrder)); dao.updateItem(next.copy(sortOrder=item.sortOrder)) } }}) { Icon(Icons.Default.ArrowDownward,"Mover item para baixo") }
                                         }
                                     }
                                 }
