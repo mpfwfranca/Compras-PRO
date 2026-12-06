@@ -5,6 +5,9 @@ import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.flow.first
+import android.util.Base64
+import java.io.File
+import java.util.UUID
 
 class BackupManager(private val context: Context, private val dao: ComprasDao) {
     suspend fun export(uri: Uri) {
@@ -35,7 +38,15 @@ class BackupManager(private val context: Context, private val dao: ComprasDao) {
             dao.entriesSnapshot(event.id).forEach { entry ->
                 entries.put(JSONObject().put("type", entry.type).put("amount", entry.amount).put("createdAt", entry.createdAt))
             }
-            e.put("entries", entries); eventsJson.put(e)
+            e.put("entries", entries)
+            val attachments = JSONArray()
+            dao.sourceFiles(event.id).forEach { source ->
+                val sourceFile = File(context.filesDir, source.relativePath)
+                val encoded = if (sourceFile.exists()) Base64.encodeToString(sourceFile.readBytes(), Base64.NO_WRAP) else JSONObject.NULL
+                attachments.put(JSONObject().put("fileName", source.fileName).put("mimeType", source.mimeType).put("content", encoded))
+            }
+            e.put("sourceFiles", attachments)
+            eventsJson.put(e)
         }
         root.put("events", eventsJson)
         context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(root.toString(2)) }
